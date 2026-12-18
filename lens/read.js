@@ -10,7 +10,7 @@
     if(!loaded.has(path)){
       const promise=new Promise((resolve,reject)=>{
         const s=document.createElement('script');
-        s.src=new URL(path,base).href;
+        s.src=new URL(path,base).href+'?context=page';
         s.onload=()=>{s.remove();resolve()};
         s.onerror=()=>{s.remove();reject(Error('loader'))};
         document.head.append(s);

@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const base=new URL('.',document.currentScript?.src||new URL('./lens/',document.baseURI));
-  const script=new URL('read.js?v=scan2',base).href;
+  const script=new URL('read.js?v=scan3',base).href;
   const version='intime-hk-ocr-v1';
   const files={
     'simd-lstm':[1066823,'2393b30a00c64951c544791d9d9a90d830479d578f891614109f4e0f6839b33d'],
@@ -55,66 +55,111 @@
       if(self.crypto?.subtle&&self.caches)await (await caches.open(version)).put(f.key,new Response(f.bytes));
     }catch{}
   }
-  // Enforce an idle timeout even in older WebKit builds without AbortController.
+  // A WebKit connection can queue one file behind another. Count the whole
+  // transfer as active whenever either file progresses. If the first request
+  // has produced no bytes, try a small range without killing the original.
   function transfer(f,job,notify,retry,chunked){
     return new Promise((resolve,reject)=>{
-      let reader,timer,done=false;
-      const controller=self.AbortController?new AbortController():null;
+      const offset=f.n,open=new Set();
+      const probe=!offset&&!chunked&&!retry&&self.AbortController&&!navigator.connection?.saveData;
+      let timer,backup,won,done=false,raced=false,waiting=false;
+      function drop(request){
+        open.delete(request);
+        try{request.control?.abort();request.reader?.cancel().catch(()=>{})}catch{}
+      }
       function finish(error){
         if(done)return;
-        done=true;clearTimeout(timer);job.stops.delete(stop);
+        done=true;timer?.();backup?.();job.stops.delete(stop);
+        if(waiting)job.retries--;
         if(error){
-          controller?.abort();
-          try{reader?.cancel().catch(()=>{})}catch{}
+          for(const req of open)drop(req);
+          if(raced)error.retried=true;
           reject(error);
         }else resolve();
       }
       const stop=()=>finish(aborted());
-      const beat=()=>{clearTimeout(timer);timer=setTimeout(()=>finish(fail('stall')),5500)};
-      const invalid=()=>{f.n=0;throw fail('invalid')};
       job.stops.add(stop);
-      async function run(){
-        beat();
-        const offset=f.n;
-        // When a proxy buffers large files, switch to short, verifiable ranges.
-        let until=chunked?Math.min(offset+393216,f.size):f.size;
-        const headers=offset||chunked?{Range:'bytes='+offset+'-'+(until<f.size?until-1:'')}:{};
+      function watch(interval,callback){
+        const started=performance.now();
+        let id=setTimeout(check,interval);
+        function check(){
+          if(done)return;
+          const left=interval-(performance.now()-Math.max(started,job.traffic||0));
+          if(left<=1)callback();else id=setTimeout(check,left);
+        }
+        return ()=>clearTimeout(id);
+      }
+      const timeout=()=>finish(fail('stall'));
+      function beat(){
+        job.traffic=performance.now();
+        timer?.();timer=watch(5700,timeout);
+      }
+      function launch(partial){
+        const req={control:self.AbortController?new AbortController():null};
+        open.add(req);
+        read(req,partial).catch(e=>{
+          if(done||won&&won!==req)return;
+          drop(req);
+          if(!open.size){
+            if(e.reason==='invalid')f.n=0;
+            finish(e.reason?e:fail('network'));
+          }
+        });
+      }
+      async function read(req,partial){
+        let until=partial?Math.min(offset+393216,f.size):f.size;
+        const headers=offset||partial?{Range:'bytes='+offset+'-'+(until<f.size?until-1:'')}:{};
         const response=await fetch(f.url,{mode:'same-origin',credentials:'omit',headers,redirect:'error',
-          cache:offset||retry?'no-store':'default',signal:controller?.signal});
-        if(done)return;
-        if(response.status===416)invalid();
+          cache:offset||partial||retry?'no-store':'default',signal:req.control?.signal});
+        if(done||won)return;
+        if(response.status===416)throw fail('invalid');
         if(response.status!==200&&response.status!==206)throw fail('network');
-        if(/text\/html|application\/json/i.test(response.headers.get('Content-Type')||''))invalid();
+        if(/text\/html|application\/json/i.test(response.headers.get('Content-Type')||''))throw fail('invalid');
         if(response.status===206){
           const range=(response.headers.get('Content-Range')||'').match(/^bytes (\d+)-(\d+)\/(\d+)$/i);
-          if(!range||+range[1]!==offset||+range[2]!==until-1||+range[3]!==f.size)invalid();
-        }else{f.n=0;until=f.size} // The server may send the full file instead.
+          if(!range||+range[1]!==offset||+range[2]!==until-1||+range[3]!==f.size)throw fail('invalid');
+        }else until=f.size;
         function add(part){
-          if(done||!part?.length)return;
-          if(f.n+part.length>until)invalid();
+          if(done||won&&won!==req||!part?.length)return;
+          if(!won){
+            won=req;backup?.();
+            for(const other of open)if(other!==req)drop(other);
+            if(response.status===200)f.n=0;
+            if(waiting){waiting=false;job.retries--}
+          }
+          if(f.n+part.length>until)throw fail('invalid');
           f.bytes.set(part,f.n);f.n+=part.length;
-          if(f.n>=2&&(f.bytes[0]!==31||f.bytes[1]!==139))invalid();
+          if(f.n>=2&&(f.bytes[0]!==31||f.bytes[1]!==139))throw fail('invalid');
           beat();notify();
         }
         if(response.body?.getReader){
-          reader=response.body.getReader();
-          while(!done){
-            const {value,done:end}=await reader.read();
+          req.reader=response.body.getReader();
+          while(!done&&(!won||won===req)){
+            const {value,done:end}=await req.reader.read();
             if(end)break;
             add(value);
           }
         }else add(new Uint8Array(await response.arrayBuffer()));
-        if(done)return;
-        if(f.n!==until)throw fail('network');
-        if(f.n<f.size)return;
-        const ok=await valid(f,f.bytes);
-        if(done)return;
-        if(!ok)invalid();
-        f.valid=true;save(f);
+        if(done||won&&won!==req)return;
+        if(!won||f.n!==until)throw fail('network');
+        if(f.n===f.size){
+          const ok=await valid(f,f.bytes);
+          if(done)return;
+          if(!ok)throw fail('invalid');
+          f.valid=true;save(f);
+        }
+        finish();
       }
-      run().then(()=>finish(),e=>finish(e.reason?e:fail('network')));
+      timer=watch(probe?11200:5700,timeout);
+      if(probe)backup=watch(3800,()=>{
+        if(won||done)return;
+        raced=waiting=true;
+        job.retries++;notify();launch(true);
+      });
+      launch(chunked);
     });
   }
+
   async function acquire(f,job,notify){
     if(f.valid)return f.bytes;
     if(f.n===0){
@@ -130,12 +175,13 @@
         do{
           if(job.dead)throw aborted();
           await transfer(f,job,notify,attempt,chunked);
+          if(!f.valid)chunked=true;
         }while(!f.valid);
         return f.bytes;
       }
       catch(e){
         if(job.dead)throw aborted();
-        if(attempt===1||navigator.onLine===false)throw e;
+        if(attempt===1||e.retried||navigator.onLine===false)throw e;
         chunked=e.reason==='stall'&&f.n===0;
         job.retries++;notify();await delay(280);job.retries--;
       }
@@ -151,7 +197,7 @@
       const end=()=>{
         clearTimeout(timer);worker.terminate();reject(fail('loader'));
       };
-      const timer=setTimeout(end,6300);
+      const timer=setTimeout(end,26000);
       worker.onmessage=({data})=>{
         if(data.kind!=='ready')return end();
         clearTimeout(timer);worker.onmessage=null;
@@ -179,16 +225,36 @@
         const s=document.createElement('script');
         s.onload=()=>{s.remove();resolve()};
         s.onerror=()=>{s.remove();reject(fail('loader'))};
-        s.src=script;document.head.append(s);
+        // Do not let a WebView coalesce this with a stalled worker request.
+        s.src=script+'&context=page';document.head.append(s);
       });
       mainScript.catch(()=>mainScript=null);
     }
     return mainScript.then(()=>self.InTimeRead.boot(build)).then(()=>null);
   }
+  function loadReader(){
+    return new Promise((resolve,reject)=>{
+      let settled=false,secondary=false,errors=0;
+      const deferred=setTimeout(fallback,4200);
+      function ready(w){
+        if(settled){w?.terminate();return}
+        settled=true;clearTimeout(deferred);resolve(w);
+      }
+      function unavailable(){
+        if(++errors===2)reject(fail('loader'));
+      }
+      function fallback(){
+        if(settled||secondary)return;
+        secondary=true;
+        pageReader().then(ready,unavailable);
+      }
+      workerReader().then(ready,()=>{unavailable();fallback()});
+    });
+  }
   function prime(){
     if(!sameOrigin||!self.WebAssembly||!self.fetch)return;
     if(!engineReady){
-      const p=workerReader().catch(()=>pageReader());
+      const p=loadReader();
       engineReady=p;
       p.then(rest,()=>{if(engineReady===p)engineReady=null});
     }
@@ -251,7 +317,7 @@
       if(!canvas?.width||!canvas.height)return reject(fail('image'));
       const job={dead:false,retries:0,stops:new Set(),end};
       running=job;
-      let phase='assets',timer,limit,worker,last=-1,sent=false;
+      let phase='assets',timer,limit,worker,last=-1,sent=false,loaderPending=true,received=0;
       const pair=[file(build),file(codes[lang])],total=pair[0].size+pair[1].size;
       function emit(n,extra={}){
         if(job.dead)return;
@@ -259,6 +325,10 @@
       }
       function download(){
         const bytes=pair[0].n+pair[1].n;
+        // WebKit may queue importScripts behind the larger files. Keep a
+        // loader deadline, renewed while this scan still receives data.
+        if(loaderPending&&bytes>received)watch(12000,'loader');
+        received=bytes;
         const meter=Math.floor(bytes*100/total)+':'+job.retries;
         if(last===meter)return;
         last=meter;emit(.04+.28*bytes/total,{bytes,total,retry:job.retries>0});
@@ -286,8 +356,8 @@
       }
       async function perform(){
         download();
-        watch(11500,'loader');
-        const ready=prime().then(w=>{if(!job.dead)clearTimeout(timer);return w},()=>{throw fail('loader')});
+        watch(12000,'loader');
+        const ready=prime().then(w=>{loaderPending=false;if(!job.dead)clearTimeout(timer);return w},()=>{throw fail('loader')});
         // Allow slow but active transfers; a tap resumes from retained offsets.
         limit=setTimeout(()=>end(fail('slow')),32000);
         let pairReady;
@@ -296,7 +366,10 @@
           job.stops.add(started.close);
           pairReady=started.take(()=>{job.retries=started.retries;download()});
         }else pairReady=Promise.all(pair.map(f=>acquire(f,job,download)));
-        const [w,[wasm,data]]=await Promise.all([ready,pairReady]);
+        const [w,[wasm,data]]=await Promise.all([ready,pairReady.then(data=>{
+          if(!job.dead&&loaderPending){phase='loader';emit(.33)}
+          return data;
+        })]);
         if(job.dead)return;
         worker=w;clearTimeout(limit);clearTimeout(idle);
         limit=setTimeout(()=>end(fail('timeout')),32000);

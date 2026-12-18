@@ -154,6 +154,7 @@ function privacy(){
 function language(){
  modal('通知主要用哪種語言？',`<p>選擇圖片中的主要語言，可提高日期及地點的辨識準確度。</p><div class="stack">${Object.keys(langs).map(k=>btn('language',(lang===k?ic('check'):'')+langs[k],lang===k?'ghost':'outline',k)).join('')}</div>${source?'<p class="small">選擇後會重新辨識，取代目前修改。</p>':''}`)
 }
+const onWeChatWiFi=()=>/NetType\/WIFI/i.test(navigator.userAgent)&&!navigator.connection?.saveData;
 const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent);
 const pasteTip=appleMobile?'如「相片」能選取文字，可長按通知內容複製，再回來貼上。':'也可在微信長按圖片，選「提取文字」後複製貼上。';
 let decodeStop=null,slowTimer,failedImage=null,lastIssue='';
@@ -166,7 +167,7 @@ function pickImage(id){
  const input=$(id);input.value='';
  // Do not wait on a promise before invoking the iOS system picker.
  input.click();
- if(/NetType\/WIFI/i.test(navigator.userAgent)&&!navigator.connection?.saveData)window.Lens?.warm?.(lang);
+ if(onWeChatWiFi())window.Lens?.warm?.(lang);
  else window.Lens?.prime?.()
 }
 function busy(){
@@ -189,9 +190,9 @@ function progress(n,detail={}){
  const isFile=phase==='assets';
  const val=isFile?(detail.total?Math.floor(100*detail.bytes/detail.total):0):
    phase==='decode'||phase==='start'?0:Math.min(100,Math.round(Math.max(0,n-.4)*100/.6));
- const labels={decode:'正在打開圖片',assets:detail.retry?'連線中斷，自動重試中':'正在下載辨識工具',start:'正在啟動辨識',reading:'正在辨識文字',refine:'正在複核文字',plan:'正在整理日程'};
+ const labels={decode:'正在打開圖片',assets:detail.retry?'正在嘗試接續下載':'正在下載辨識工具',loader:'正在載入辨識程式',start:'正在啟動辨識',reading:'正在辨識文字',refine:'正在複核文字',plan:'正在整理日程'};
  const old=$('meter').dataset.phase;
- $('meter').hidden=phase==='start'||phase==='decode';
+ $('meter').hidden=['start','decode','loader'].includes(phase);
  if(old!==phase){
   clearTimeout(slowTimer);$('slowNote').hidden=true;
   $('meter').dataset.phase=phase;
@@ -199,7 +200,7 @@ function progress(n,detail={}){
   slowTimer=setTimeout(()=>{
    if(ticket!==session||!$('slowNote'))return;
    let tip='相片打開較慢，可先把通知截圖。';
-   if(phase==='assets')tip='下載較慢，已收到的部分會留在本頁。';
+   if(phase==='assets'||phase==='loader')tip='下載較慢，已收到的部分會留在本頁。';
    else if(phase!=='decode')tip='文字較多，請保持畫面開啟。';
    $('slowNote').textContent=tip+pasteTip;$('slowNote').hidden=false
   },3800)
@@ -210,7 +211,8 @@ function progress(n,detail={}){
  if(phase==='assets'){
   const mb=b=>(b/1000000).toFixed(2);
   note=detail.bytes===detail.total?'辨識工具已準備好。':`${mb(detail.bytes)} / ${mb(detail.total)} MB · ${detail.retry?'嘗試接續下載。':'圖片不會上傳。'}`
- }else if(phase!=='decode'){
+ }else if(phase==='loader')note='字庫已準備好，正在啟動手機辨識工具。';
+ else if(phase!=='decode'){
   note=detail.compact?'已切換至輕量辨識。請保持畫面開啟。':'圖片會在手機上辨識。完成後可核對文字和時間。'
  }
  $('phaseNote').textContent=note;
@@ -735,3 +737,6 @@ for(const id of ['cameraFile','albumFile']){
 }
 document.addEventListener('paste',e=>{if(screenName!=='home'||dialog.open)return;const image=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(image){e.preventDefault();openPicture(image)}});
 if(location.hash==='#receipt')receiptDemo();else home();
+// Only the small scripts are warmed on Wi-Fi. Language files wait for a
+// photo action, and warming never blocks the home screen.
+if(wxWeb&&onWeChatWiFi())window.Lens?.prime?.();
