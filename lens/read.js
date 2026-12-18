@@ -124,7 +124,7 @@
 
   // Isolate a single line on white, undo a measured lean, and enlarge small
   // glyphs. Coordinates are inferred from the connected strokes of this image.
-  function lineImage(gray,w,h,q,room=0){
+  function lineImage(gray,w,h,q,room=0,enhance=false){
     const pad=24,dx=slope(gray,w,q);
     const skew=dx<.09?0:dx<.25?.18:.30;
     const scale=Math.max(1,Math.min(3,Math.round(48/q.h)));
@@ -140,7 +140,18 @@
       for(let x=pad;x<width-pad;x++){
         const sx=Math.round((x-pad)/scale+left-shift);
         if(sx<0||sx>=w)continue;
-        const value=gray[sy*w+sx];
+        let value=gray[sy*w+sx];
+        if(enhance){
+          // Interpolate before increasing contrast. With compressed, slanted
+          // small print, rounding first can close a one-pixel gap in a glyph.
+          const xx=(x-pad+.5)/scale+left-shift-.5,yy=(y-pad+.5)/scale+top-.5;
+          const x0=Math.floor(xx),y0=Math.floor(yy);
+          if(x0>=0&&y0>=0&&x0+1<w&&y0+1<h){
+            const off=y0*w+x0,u=xx-x0,v=yy-y0;
+            value=Math.round((1-v)*((1-u)*gray[off]+u*gray[off+1])+v*((1-u)*gray[off+w]+u*gray[off+w+1]));
+          }
+          value=Math.max(0,Math.min(255,Math.round((value-130)*1.8+128)));
+        }
         a[y*width+x]=q.bright?255-value:value;
       }
     }
@@ -151,7 +162,7 @@
   // Leave ordinary screenshots and uncertain layouts to normal text OCR.
   function readPoster(gray,w,h,scan){
     const areas=bands(gray,w,h);
-    const line=(a,gap=0)=>scan(...lineImage(gray,w,h,a,gap));
+    const line=(a,gap=0,enhance=false)=>scan(...lineImage(gray,w,h,a,gap,enhance));
     const dates=areas.filter(q=>q.n>=6&&q.n<=14&&q.narrow>=q.n*.70&&q.same>=q.n*.65&&q.w>=q.h*4&&q.w<q.h*14)
       .sort((a,b)=>b.same/b.n-a.same/a.n||b.h-a.h);
     for(const d of dates.slice(0,4)){
@@ -163,12 +174,12 @@
       const headings=areas.filter(q=>q.h>d.h*1.15&&q.n>=4&&q.w>=d.w&&q.b<=d.t+d.h*.2&&d.t-q.b<h*.18)
         .sort((a,b)=>b.b-a.b);
       let title;
-      for(const q of headings.slice(0,2)){
-        const candidate=line(q);
-        const s=candidate.text.trim();
+      findTitle: for(const q of headings.slice(0,2))for(const enhance of [true,false]){
+        const candidate=line(q,0,enhance);
+        const s=candidate.text.replace(/[\s.。·，,]+$/u,'').trim();
         if(candidate.confidence<65||!/[\u3400-\u9fff]{2,}(?:[賽赛]|馬拉松|马拉松|健行|徒步|嘉年華|嘉年华|音樂節|音乐节|演唱會|演唱会|展覽|展览)$/.test(s))continue;
         if(/(?:取消|改期|延期|[報报]名|截止)/.test(s)||/\d{4}/.test(s)&&!s.includes(m[1]))continue;
-        title=candidate;break;
+        title={text:s,confidence:candidate.confidence};break findTitle;
       }
       if(!title)continue;
       const lines=[title.text,date];
@@ -184,8 +195,9 @@
       const captions=areas.filter(q=>q.t>d.b&&q.n>=6&&q.same>=q.n*.46&&q.narrow>=3&&q.narrow<q.n*.88&&q.w>=q.h*5&&q.w<=q.h*19&&
         areas.some(p=>p!==q&&p.n>=6&&p.narrow>=3&&Math.abs(p.t-q.t)<q.h*.38&&Math.abs(p.h-q.h)<q.h*.3&&Math.abs(p.w-q.w)<q.w*.38));
       for(const q of captions.slice(0,6)){
-        for(const room of [.85,0, .38]){
-          const item=line(q,room);
+        for(const [room,enhance] of [[0,true],[.85,false],[.38,true]]){
+          const item=line(q,room,enhance);
+          if(/\d\s*(?:km|kg|m)\s*\+?$/i.test(item.text.trim()))break;
           if(item.confidence<61)continue;
           const event=item.text.replace(/\s/g,'').match(/^(\d{1,2})[.月/-](\d{1,2})日?(早上?|上午|中午|下午|晚上?)[^\u3400-\u9fff]{0,3}([\u3400-\u9fff]{1,10}(?:[會会]|活動|活动|演出|表演|聚餐|領物|领物|音樂節|音乐节))$/);
           if(!event)continue;

@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const base=new URL('.',document.currentScript?.src||new URL('./lens/',document.baseURI));
-  const script=new URL('read.js?v=scan5',base).href;
+  const script=new URL('read.js?v=scan6',base).href;
   const version='intime-hk-ocr-v1';
   const files={
     'simd-lstm':[1066823,'2393b30a00c64951c544791d9d9a90d830479d578f891614109f4e0f6839b33d'],
