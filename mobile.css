@@ -148,3 +148,24 @@ input[type=checkbox]:checked:after{content:"";width:11px;height:6px;border:solid
 }
 @media(hover:hover){.stepRow:hover>span,.mailDemo:hover{background:#d4ebdf}.complete:hover,.undo:hover{text-decoration:underline}}
 
+
+/* Image input and on-device recognition */
+.scanPanel .preview .thumb{display:grid;place-items:center;flex:0 0 64px;background:var(--soft);border-radius:11px;height:82px;color:var(--pine);overflow:hidden}
+.scanPanel .thumb img{display:block;width:100%;height:82px;object-fit:contain}
+.scanPanel .proc{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+.scanPanel .progress{margin:13px 0 10px}
+.scanPanel #pct{font-variant-numeric:tabular-nums;flex-shrink:0;color:var(--pine);font-weight:600}
+.scanPanel #phaseNote{display:block;line-height:1.6;min-height:1.6em;font-variant-numeric:tabular-nums}
+.scanner .scanTip{margin:14px 2px 8px;font-size:.9rem;color:var(--muted);line-height:1.55}
+.scanner .stack{margin-top:14px}
+.scanner .stack button{min-height:48px}
+.scanner .inline{justify-content:space-between;gap:0 9px}
+.scanner .inline button{min-height:43px}
+.scanner [hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.scanPanel .progress i{transition:none}}
+.turnRow{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:7px 0 2px}
+.turnRow #cropInfo{margin:0;line-height:1.32}
+.turnRow .turn{flex-shrink:0;min-height:44px;color:var(--pine);background:var(--soft);border-radius:12px;padding:6px 11px;font-size:.92rem}
+.scanner .panel.preview .inline{justify-content:flex-start;gap:0 16px}
+.scanPanel .progress[hidden]+#phaseNote{margin-top:10px}
+@media(max-width:365px){.scanner .inline button{font-size:.86rem}.scanner .stack button{padding-left:10px;padding-right:10px}}

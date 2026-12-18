@@ -1,12 +1,14 @@
 趕得切 · 手機本機文字辨識
 In Time HK · On-device text recognition
 
-lens.js and read.js provide a local worker interface. The worker retrieves
-only public engine and selected language assets from this site's origin,
-then processes the chosen pixels in memory. No OCR API or remote model
-receives the user's photo. A network connection or cached copy of the
-assets is necessary. Check dates, times, names and locations against the
-original notice. OCR can make mistakes.
+lens.js and read.js run on this device, in a worker where available.
+Only public scripts, the OCR engine and the selected language data are
+requested from this site. Partially downloaded binaries stay in memory
+for retries. The page may cache verified engine and language files for
+later use. Pictures and recognized text are never put into that cache
+or sent to a recognition service. A connection or cached copies of the
+assets are necessary. Check dates, times, names and locations against
+the original notice. OCR can make mistakes.
 
 Included software
 
@@ -30,10 +32,10 @@ Included software
   Original Tesseract OCR models, Apache-2.0, see apache-2.0.txt.
   https://github.com/tesseract-ocr/tessdata_best
 
-• WebAssembly SIMD validation bytes in read.js adapted from
+• WebAssembly SIMD validation bytes in lens.js adapted from
   wasm-feature-detect 1.10.1 (Surma, GoogleChromeLabs), Apache-2.0.
   https://github.com/GoogleChromeLabs/wasm-feature-detect
-  Reworked to perform synchronous validation inside a dedicated worker.
+  Reworked to select a compatible engine before downloading it.
 
 • gunzip.min.js from zlibjs 0.3.1, Copyright (c) 2012 imaya.
   MIT, see zlib-license.txt. Used only as a gzip fallback.
