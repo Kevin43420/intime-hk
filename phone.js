@@ -435,7 +435,7 @@ function fmtTime(a){
 
 const alarms={0:'準時',5:'提前 5 分鐘',10:'提前 10 分鐘',15:'提前 15 分鐘',30:'提前 30 分鐘',45:'提前 45 分鐘',60:'提前 1 小時',90:'提前 90 分鐘',120:'提前 2 小時',180:'提前 3 小時',720:'提前 12 小時',1440:'提前 1 天',2880:'提前 2 天',4320:'提前 3 天'};
 const picked=()=>Agenda.exportRows(events,privateVisit);
-const pendingCheck=()=>picked().some(a=>a.warning)||warnings.length>0;
+const pendingCheck=()=>picked().some(a=>a.warning||a.role==='posterExtra'&&!a.edited)||warnings.length>0;
 function analyze(){
  dialog.close();
  clearTimeout(timer);$('toast').className='';
@@ -503,11 +503,11 @@ function alarmBar(a,i){
  ${open?`<div class="choices">${opts.map(n=>`<button type="button" class="choice ${a.alarm===n?'active':''}" aria-pressed="${a.alarm===n}" data-do="alarm" data-i="${i}-${n}">${alarms[n].replace('提前 ','')}</button>`).join('')}</div>`:''}</div>`
 }
 function rowLine(a,i){
- const status=a.slotGroup?(a.selected?'已選時段':'選一個時段'):a.edited?'已編輯':a.changed?'已改期':a.unchanged?'期限不變':a.role==='presale'?'只限會員':a.role==='sale'&&a.selected?'已選取':a.role==='show'&&!a.selected?'購票後再加':a.role==='meal'&&!a.selected?'可選':a.kind==='prep'?'自訂準備':'';
+ const status=a.slotGroup?(a.selected?'已選時段':'選一個時段'):a.edited?'已編輯':a.changed?'已改期':a.unchanged?'期限不變':a.role==='presale'?'只限會員':a.role==='sale'&&a.selected?'已選取':a.role==='show'&&!a.selected?'購票後再加':a.role==='posterExtra'?'可選':a.role==='meal'&&!a.selected?'可選':a.kind==='prep'?'自訂準備':'';
  const changed=a.changed&&a.from&&a.time&&a.from!==a.time;
  const day=events.some(e=>e.date.slice(0,4)!==a.date.slice(0,4))?fmtDate(a.date):briefDate(a.date);
  const clock=changed?`<span class="change"><del>${esc(a.from)}</del>${icon('ArrowRight',16)}<strong>${esc(a.time)}</strong></span>`:
-  `<strong>${!a.time?'全天':a.kind==='deadline'&&a.minutes===1?a.time+' 前':a.hasEnd?fmtTime(a):a.time}</strong>`;
+  `<strong>${!a.time?(a.period||'全天'):a.kind==='deadline'&&a.minutes===1?a.time+' 前':a.hasEnd?fmtTime(a):a.time}</strong>`;
  return `<article class="line ${a.selected?'on':''} ${a.role==='sale'?'onSale':''}">
  <div class="topLine"><label class="selection"><input type="checkbox" data-pick="${i}" ${a.selected?'checked':''} aria-label="${esc(a.title)}"><b>${esc(a.title)}</b>${status?`<span class="state ${a.changed?'edit':!a.selected?'other':''}">${status}</span>`:''}</label>
  <button type="button" class="pencil" data-do="edit" data-i="${i}" aria-label="編輯${esc(a.title)}">${icon('Pencil',17)}</button></div>
@@ -599,11 +599,12 @@ function review(stay=false){
  const steps=stepPlan();
  const prep=events.map((a,i)=>(a.kind==='deadline'&&!(a.role==='submit'&&steps)&&!events.some(q=>q.parent===a))?
  btn('prep',icon('NotebookPen',18)+esc(a.role==='quote'?'另設準備報價的時間':events.filter(z=>z.kind==='deadline').length>1?'為「'+a.title+'」加準備日':'另設準備日')+icon('ChevronRight',17),'timeprep',i):'').join('');
- const metaName=receiptSample?'比賽與申請':meta?meta.name:source?'辨識結果':'通知內容';
+ const metaName=receiptSample?'比賽與申請':group==='poster'?'活動海報':meta?meta.name:source?'辨識結果':'通知內容';
  const button=btn(raw||source?'paste':'manual',raw||source?'改原文':'新增','navEdit');
  const privacy=group==='clinic'?`<div class="plan private"><label><input type="checkbox" id="private" ${privateVisit?'checked':''}>匯出時隱藏覆診資料</label><p>${privateVisit?'報到及覆診改用「私人安排 · 報到」和「私人預約」，略去地點及備註。':'匯出會包含報到及覆診名稱、地點與備註。'}自行新增的日程保留原文。</p></div>`:'';
  page('review',`<div class="narrow detail">${nav(metaName,button)}
  ${origin()}
+ ${group==='poster'&&events.some(a=>!a.time)?`<div class="bar">${icon('Info',16)}<span>未列時間，先存為全天。按鉛筆可補時間和提醒。</span></div>`:''}
  ${doneList()}
  <div class="head"><h2>${title}</h2><span>${tip}</span></div>
  ${warnings.map(t=>`<div class="warn">${esc(t)}</div>`).join('')}
@@ -668,6 +669,7 @@ function chooseOutput(){
  if(pendingCheck()){
  modal('請確認日期',`<p>以下安排有推算或待確認的資料。請對照原圖，確定無誤後繼續。</p>
  ${warnings.length?`<div class="warn">${esc(warnings.join(' '))}</div>`:''}
+ ${picked().filter(a=>a.role==='posterExtra'&&!a.edited).map(a=>`<h3>${esc(a.title)}</h3><p>${fmtDate(a.date)} ${esc(a.period)} · 年份為推算，將以全天儲存。</p>`).join('')}
  ${picked().filter(a=>a.warning).map(a=>`<h3>${esc(a.title)}</h3><p>${fmtDate(a.date)} ${a.time||'全天'}</p><div class="warn">${esc(a.warning)}</div>`).join('')}
  <div class="bottom">${btn('close','返回核對','outline')}${btn('confirmed','日期正確','solid')}</div>`)
  }else deliver()

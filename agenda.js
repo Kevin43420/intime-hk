@@ -278,9 +278,54 @@ function suggest(events,raw,today){
  const risk=actual>sub.date?'late':actual===sub.date?'same':'safe';
  return {date:target,reg,sub,actual,risk,lead,past:target<today,unknown:!/^202[67]/.test(sub.date)}
 }
+// A dated poster is an event, not a registration deadline. Its other
+// month/day captions may be across New Year. Keep them opt-in and preserve
+// the printed period of day without assigning an unconfirmed start time.
+function posterPlan(input,today){
+ if(input.length>1800)return;
+ const lines=input.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ if(lines.length<2||lines.length>10)return;
+ const [title,stamp,...details]=lines;
+ if(title.length>90||!/[\u3400-\u9fff]{2,}(?:[賽赛]|馬拉松|马拉松|健行|徒步|嘉年華|嘉年华|音樂節|音乐节|演唱會|演唱会|展覽|展览)$/.test(title))return;
+ if(/取消|延期|更改|改期|[報报]名|截止|已完成|已[結结]束/.test(input))return;
+ const m=stamp.match(/^(20\d{2})[.年/-](\d\d?)[.月/-](\d\d?)日?$/);
+ if(!m||/\d{4}/.test(title)&&!title.includes(m[1]))return;
+ const anchor=m[1]+'-'+pad(m[2])+'-'+pad(m[3]);
+ if(!T.valid(anchor))return;
+ const side=[],summary=[],year=Number(m[1]);
+ let location='';
+ for(const row of details){
+   const place=row.match(/^(?:地[點点]|地址)[：:]\s*([\u3400-\u9fff]{2,32})$/);
+   if(place&&!location){location=place[1];continue}
+   const sub=row.match(/^(\d{1,2})[.月/-](\d{1,2})日?\s*(早上?|上午|中午|下午|晚上?)\s*[|｜]?\s*([\u3400-\u9fff]{2,16})$/);
+   if(!sub)return;
+   const choices=[year,year-1,year+1].map(y=>y+'-'+pad(sub[1])+'-'+pad(sub[2])).filter(T.valid);
+   const gap=d=>Math.abs(Date.parse(d)-Date.parse(anchor))/86400000;
+   const nearest=choices.sort((a,b)=>gap(a)-gap(b))[0];
+   if(!nearest||gap(nearest)>31){
+     summary.push('部分配套活動日期與主活動相隔較遠或無效，請核對原圖。');continue
+   }
+   const period=({早:'早上',晚:'晚上'})[sub[3]]||sub[3];
+   if(!side.some(s=>s.title===sub[4]&&s.date===nearest&&s.period===period))
+     side.push({title:sub[4],date:nearest,period,quote:row});
+ }
+ const events=[{title,date:anchor,location,quote:[title,stamp,location].filter(Boolean).join('\n')},
+   ...side.sort((a,b)=>a.date.localeCompare(b.date))].map((a,i)=>{
+   const past=a.date<today;
+   return {...a,role:i?'posterExtra':'posterMain',kind:'event',time:'',minutes:30,hasEnd:false,
+     alarm:null,options:[15,30,60],location:a.location||'',selected:!i&&!past,
+     notes:i?'海報標示'+a.period+'，年份按主活動日期推算。':'',
+     warning:past?'日期已過，請核對。':''}
+ });
+ if(side.length)summary.push('配套活動的年份按主活動推算，請核對後再勾選。');
+ return {key:'poster',events,info:summary,warnings:[],plan:null,completed:[],missing:'',stepsFor:()=>[]}
+}
+
 function build(input,opts={}){
  input=String(input||'');
  const now=opts.now||hkNow(),today=opts.today||now.slice(0,10),text=cleanText(input);
+ const poster=posterPlan(input,today);
+ if(poster)return poster;
  const facts=Flow.read(input);
  let key=category(text);
  if(facts.application&&(!key||key==='contest'||facts.hasSubmission&&facts.completed.has('entry')))key='contest';

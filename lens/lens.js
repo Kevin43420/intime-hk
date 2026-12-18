@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const base=new URL('.',document.currentScript?.src||new URL('./lens/',document.baseURI));
-  const script=new URL('read.js?v=scan3',base).href;
+  const script=new URL('read.js?v=scan5',base).href;
   const version='intime-hk-ocr-v1';
   const files={
     'simd-lstm':[1066823,'2393b30a00c64951c544791d9d9a90d830479d578f891614109f4e0f6839b33d'],
@@ -275,14 +275,15 @@
         ctx.drawImage(canvas,0,0,width,height);
       }
       const rgba=view.getContext('2d').getImageData(0,0,width,height).data,gray=new Uint8Array(width*height);
-      let dark=0;
+      let dark=0,chromatic=0;
       for(let i=0,j=0;i<gray.length;i++,j+=4){
         const y=(rgba[j]+2*rgba[j+1]+rgba[j+2]+2)>>2;
         gray[i]=rgba[j+3]===255?y:255-Math.round((255-y)*rgba[j+3]/255);
         if(gray[i]<108)dark++;
+        if(!(i&7)&&Math.max(rgba[j],rgba[j+1],rgba[j+2])-Math.min(rgba[j],rgba[j+1],rgba[j+2])>65)chromatic++;
       }
       if(dark>gray.length*.61)for(let i=0;i<gray.length;i++)gray[i]=255-gray[i];
-      return {width,height,gray};
+      return {width,height,gray,colourful:chromatic*8>gray.length*.18};
     }catch{throw fail('image')}
     finally{if(view!==canvas)view.width=view.height=1}
   }
