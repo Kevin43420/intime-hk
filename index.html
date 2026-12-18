@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-HK"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f8f5">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; connect-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>趕得切 · 拍照加日曆</title>
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex, noarchive">
+<meta name="description" content="把微信、WhatsApp 截圖和紙本通告轉成日程。在手機上辨識，免登入。試用家長群組、客戶改期、演唱會開票等八個情境。">
+<link rel="icon" href="./mark.svg"><link rel="apple-touch-icon" href="./icon.png">
+<link rel="stylesheet" href="./mobile.css">
+<script defer src="./engine.js"></script><script defer src="./chatparse.js"></script><script defer src="./calendar.js"></script>
+<script defer src="./scenarios.js"></script><script defer src="./agenda.js"></script><script defer src="./icons.js"></script>
+<script defer src="./lens/lens.js"></script><script defer src="./phone.js"></script>
+</head>
+<body>
+<header><div class="frame"><button class="brand" data-do="home" aria-label="回到開始"><img src="mark.svg" width="38" height="38" alt="">趕得切 <span>IN TIME HK</span></button><button class="guide" data-do="help">使用說明</button></div></header>
+<main class="frame" id="app"><p role="status" class="muted">正在開啟手機版，無須登入。<br>如未見操作按鈕，可先<a href="./">重新載入</a>。在微信內也可按右上角選單，用手機瀏覽器開啟。</p></main>
+<input id="cameraFile" hidden type="file" accept="image/*" capture="environment">
+<input id="albumFile" hidden type="file" accept="image/*">
+<dialog id="modal" aria-labelledby="mTitle"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>請使用啟用 JavaScript 的 Safari 或 Chrome 瀏覽器。</noscript>
+</body></html>

@@ -1,0 +1,450 @@
+'use strict';
+const $=id=>document.getElementById(id),main=$('app'),dialog=$('modal');
+const wxWeb=/MicroMessenger/i.test(navigator.userAgent);
+// Keep the home screen and review actions usable in WebViews without native <dialog>.
+if(typeof dialog.showModal!=='function'||typeof dialog.close!=='function'){
+ dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.classList.add('legacyModal');
+ if(!('open' in dialog))Object.defineProperty(dialog,'open',{get(){return this.hasAttribute('open')}});
+ dialog.showModal=()=>{dialog.setAttribute('open','');document.body.classList.add('modalOpen')};
+ dialog.close=()=>{dialog.removeAttribute('open');document.body.classList.remove('modalOpen')};
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog.open)dialog.close()});
+}
+const icons={
+ arrow:'M5 12h14m-6-6 6 6-6 6',
+ camera:'M3 8Q3 6 5 6H8L10 3H14L16 6H19Q21 6 21 8V18Q21 20 19 20H5Q3 20 3 18Z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+ album:'M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3 M3 17l6-6 4 4 3-3 5 5 M18 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+ paste:'M8 5H6Q4 5 4 7V20Q4 21 6 21H18Q20 21 20 19V7Q20 5 18 5H16M8 3h8v4H8zM8 12h8M8 16h5',
+ globe:'M22 12A10 10 0 1 1 2 12 10 10 0 1 1 22 12M2 12h20M12 2C7 7 7 17 12 22C17 17 17 7 12 2',
+ lock:'M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10M7 10V7a5 5 0 1 1 10 0v3M12 14v3',
+ info:'M22 12A10 10 0 1 1 2 12 10 10 0 1 1 22 12 M12 11v6M12 7v.2',
+ scan:'M3 8V5Q3 3 5 3H8M16 3H19Q21 3 21 5V8M3 16V19Q3 21 5 21H8M16 21H19Q21 21 21 19V16M2 12h20M8 8h8M8 16h8',
+ cal:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4M17 3v4M3 10h18M12 13v5M9.5 15.5h5',
+ close:'M6 6l12 12M6 18L18 6',plus:'M4 12h16M12 4v16',check:'M4 12l5 5 11-11',edit:'M4 16L17 3l4 4-13 13-5 1zM14 6l4 4',
+ download:'M12 3v12M6 10l6 6 6-6M4 16v3q0 2 2 2h12q2 0 2-2v-3',share:'M12 15V3M7 8l5-5 5 5M7 10H4v11h16V10h-3'
+};
+const ic=k=>`<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[k]}"/></svg>`;
+const btn=(action,txt,cls='',i='')=>`<button type="button" data-do="${action}" data-i="${i}" class="${cls}">${txt}</button>`;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date(Date.now()+28800000).toISOString().slice(0,10);
+const langs={tra:'繁體中文',sim:'简体中文',eng:'English'};
+const samples=[['school','tra','家長群組 · 微信','哪天交回條？哪天集合？'],['meeting','eng','項目團隊 · WhatsApp','設計會議幾點開始？'],['team','sim','球隊通知 · 微信','週六去哪裡練球？']];
+let screenName='',lang='tra',userLang='tra',timer,session=0,source=null,crop=null,preview='',raw='',conf=100,events=[],warnings=[],sample='',err='',sourceName='',handoff='',proposed=false;
+let scene='',mode='',group='',notes=[],plan=null,privateVisit=false,dirty=false,returnList=false,expanded=new Set(),inputKind='',sourceText='',noticeTag='',scanningExample=false;
+const icon=(k,s=20,w=1.9)=>`<svg width="${s}" height="${s}" style="width:${s}px;height:${s}px" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${UIIcons[k]||''}</svg>`;
+document.querySelector('.guide').innerHTML=icon('CircleHelp',18)+'使用說明';
+function modal(title,body){
+ if(dialog.open)dialog.close();dialog.innerHTML=`<div class="heading"><h2 id="mTitle" tabindex="-1">${esc(title)}</h2><button aria-label="關閉" data-do="close">${ic('close')}</button></div>${body}`;
+ dialog.showModal();dialog.scrollTop=0;$('mTitle').focus({preventScroll:true})
+}
+function toast(text){$('toast').textContent=text;$('toast').className='open';clearTimeout(timer);timer=setTimeout(()=>$('toast').className='',2800)}
+function page(name,html,noScroll=false){screenName=name;document.body.dataset.view=name;main.innerHTML=html;if(!noScroll){window.scrollTo(0,0);const first=main.querySelector('h1');if(first){first.tabIndex=-1;first.focus({preventScroll:true})}}}
+function clearData(){
+ session++;window.Lens?.cancel();scene=mode=group=inputKind=sourceText=noticeTag='';scanningExample=privateVisit=dirty=false;expanded.clear();notes=[];plan=null;if(source)source.width=source.height=1;source=null;crop=null;
+ if(preview)URL.revokeObjectURL(preview);preview=sample=err=raw=sourceName=handoff='';conf=100;events=[];warnings=[];proposed=false;
+ $('cameraFile').value=$('albumFile').value='';dialog.close();dialog.replaceChildren()
+}
+
+
+function topic(x){
+ return btn('scenario',`<span class="glyph">${icon(x.icon,24,1.8)}</span><span class="topicText"><strong>${esc(x.name)}</strong><span>${esc(x.ask)}</span></span>${icon('ChevronRight',18)}`,'topic sample',x.id)
+}
+function home(){
+ clearData();lang=userLang;returnList=false;
+ page('home',`<section class="hero">
+  <img src="./art.svg" class="graphic" alt="">
+  <div class="lead"><h1>拍下通知<em>加入日曆</em></h1><p>支援微信、WhatsApp 截圖和紙本通告。</p></div>
+  <div class="controls"><div class="flex">
+  ${btn('album',icon('Images',22)+'選擇截圖','action')}${btn('camera',icon('Camera',21)+'拍照','action alt')}</div>
+  <div class="under">${btn('paste',icon('ClipboardPaste',17)+'貼上文字')}${btn('lang',icon('Languages',18)+langs[lang]+icon('ChevronDown',14))}</div></div>
+ </section>
+ <p class="privacy">${icon('LockKeyhole',15)}免登入，圖片只在這部裝置辨識。</p>
+ <section class="samples"><div class="sectionHead"><h2>試用情境</h2>${btn('quick','文字快試'+icon('ArrowRight',17),'quick')}</div>
+ <div class="list">${Scenarios.list.slice(0,3).map(topic).join('')}${btn('catalog','查看全部 8 個情境'+icon('ChevronRight',18),'all')}</div></section>
+ ${wxWeb?'<div class="wxGuide">'+btn('wxHelp',icon('CircleHelp',17)+'微信內選相或儲存有困難？','wxLink')+'</div>':''}
+ <div class="support">${btn('help',icon('MessageSquareText',18)+'如何從群組加到日曆？'+icon('ChevronRight',18),'faq')}</div>
+ <footer>${btn('legacy','試掃中英文截圖','subtle')}${btn('privacy',icon('ShieldCheck',16)+'辨識與私隱','subtle')}</footer>`)
+}
+function nav(title,right,go='leave'){
+ return `<div class="subnav">${btn(go,icon('ArrowLeft',19)+'返回','navBack')}<h1>${esc(title)}</h1>${right||'<span></span>'}</div>`
+}
+function catalog(){
+ clearData();lang=userLang;returnList=true;
+ page('catalog',`<div class="narrow">${nav('全部 8 個情境',btn('quick','文字快試','quick'),'reset')}<p class="guideLine">點選模擬通知，試改時間或辨識截圖。</p>
+ <section class="list catalogue">${Scenarios.list.map(topic).join('')}</section>
+ <div class="support">${btn('legacy',icon('ScanText',18)+'試掃繁體、簡體和英文截圖'+icon('ChevronRight',16),'faq')}</div>
+ <div class="bottomNav">${btn('reset',icon('Images',18)+'使用自己的通知','outline wide')}</div></div>`)
+}
+function wxHelp(){
+ const entry=new URL('./',location.href);
+ entry.search='';entry.hash='';
+ const link=/^https?:$/.test(entry.protocol)?'<label class="field">公開網址<input id="wxURL" readonly value="'+esc(entry.href)+'"></label><div class="bottom">'+btn('copyURL','複製網址','outline')+btn('close','繼續試用','solid')+'</div>':btn('close','繼續試用','solid wide');
+ modal('微信內使用',`<p>這個網頁可直接使用，開啟和辨識均毋須帳戶。想先體驗，可點首頁的「客戶改期」。</p><p>如果無法選相或下載日曆檔，可按微信右上角的「⋯」，選擇用手機瀏覽器開啟，或複製下方網址到 Safari 或 Chrome。</p><p class="small">新瀏覽器會從首頁開始。圖片及修改不會隨網址帶走，請在新頁重新選圖。也可以留在這裏，貼上通知文字或複製已核對的日程。</p>${link}`);
+}
+async function copyVisible(id){
+ const el=$(id);if(!el)return;
+ try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(el.value);toast(id==='wxURL'?'已複製公開網址':'已複製所選日程')}
+ catch{el.focus();el.select();el.setSelectionRange(0,el.value.length);let ok=false;try{ok=document.execCommand('copy')}catch{}toast(ok?'已複製':'請長按所選文字，選擇複製。')}
+}
+function wxCards(){
+ const s=picked().map(a=>[a.title,a.date+' '+(a.time||'全天'),a.location,a.alarm!=null&&a.time?'提醒 '+Agenda.alarmAt(a):''].filter(Boolean).join('\n')).join('\n\n');
+ modal('所選日程',`<p>以下是香港時間。複製後可在手機日曆手動加入。請在日曆內核對提示。</p><textarea id="wxText" readonly aria-label="所選日程" rows="8">${esc(s)}</textarea><p class="small">只列本次勾選的資料。複製後，內容會存入系統剪貼簿。</p><div class="bottom">${btn('close','返回','outline')}${btn('copyWX','複製日程','solid')}</div>`);
+}
+function help(){
+ modal('從群組通知加入日曆',`<ol><li>先在微信或 WhatsApp 把訊息截圖存到相簿。也可複製文字，或直接拍攝紙本通知。</li><li>選擇繁體、簡體或英文，再按「選擇截圖」。首次辨識須連線下載字庫。照片在手機上處理，可裁剪後再試。</li><li>點日程名稱以勾選，按鉛筆改時間、地點和時長。點鈴鐺調整提醒。</li><li>按「加入日曆」，開啟日曆檔或逐項填入 Google 日曆。請在日曆內再確認儲存和提醒。</li></ol>
+ <div class="info">所有時間按香港時間處理。其他時區須先換算。日程不會自動覆蓋舊安排。</div>
+ <p>未有相片時可選首頁任一情境，先分析模擬文字，再按「試掃截圖」實際辨識。嫌網絡慢可以只試文字。</p>
+ <p>如微信內無法開相機或下載，請先用手機拍照，改在 Safari 或 Chrome 選相。</p>
+ <div class="stack">${btn('legacy',icon('ScanText',18)+'試掃三種語言','ghost wide')}${btn('privacy','資料與權限','outline wide')}</div>`)
+}
+function legacy(){
+ modal('試掃中英文截圖',`<p>以下為模擬對話，會在裝置上實際辨識。首次使用需載入相應字庫。</p>
+ <div class="stack">${samples.map(([key,l,a,t],i)=>btn('example',`<img width="48" height="67" src="./examples/${key}-small.jpg" alt=""><span>${esc(a)}<small>${esc(t)}</small></span>${icon('ScanText',19)}`,'legacy',i)).join('')}</div>`)
+}
+function askHome(){
+ if(screenName==='home')return;
+ if(screenName==='catalog')return home();
+ if((scene||sample)&&!dirty)return home();
+ modal('重新開始？',`<p>會清除本頁的圖片、文字與修改。已下載的檔案和已儲存的日程不受影響。</p><div class="bottom">${btn('close','取消','outline')}${btn('reset','重新開始','solid')}</div>`)
+}
+function leave(){
+ if(dirty||(!scene&&!sample)){
+   modal('返回並清除本次資料？',`<p>本次的圖片、通知與修改只存在本頁。返回會清除它們。</p><div class="bottom">${btn('close','繼續核對','outline')}${btn(returnList?'catalog':'reset','確認返回','solid')}</div>`)
+ }else if(returnList)catalog();else home()
+}
+function variationFor(id){return ['client','clinic'].includes(id)?btn('variant',icon('RefreshCw',15)+(id==='client'?'改試兩個可選會議時段':'改試提早報到通知'),'subtle',id):''}
+function paste(){
+ modal(scene?'修改範例文字':raw?'核對辨識文字':'貼上通知文字',`<p class="muted">保留日期、時間和地點。請移除不相關的對話。${events.length?'重新分析將取代目前的修改。':''}</p>
+ <textarea id="raw" rows="9" maxlength="24000" aria-label="通知文字" placeholder="例如&#10;家長會&#10;2027年1月22日下午3時&#10;地點：學校禮堂">${esc(raw)}</textarea>
+ ${scene?variationFor(scene):''}<div class="bottom">${btn('close','取消','outline')}${btn('analyze','分析日程','solid')}</div>`);
+ if(!raw)$('raw').focus()
+}
+function quick(){
+ const demo=Scenarios.content('family',today());
+ modal('文字快試',`<p class="muted">選擇一段模擬通知。你可以先改時間或地點，然後查看分析結果。</p>
+ <label class="field">試用情境<select id="caseType">${Scenarios.list.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
+ <textarea id="raw" aria-label="模擬通知" rows="8" maxlength="24000">${esc(demo.text)}</textarea><div id="switchCase"></div>
+ <div class="bottom">${btn('close','取消','outline')}${btn('runText','分析日程','solid')}</div>`);
+ $('caseType').onchange=()=>{$('raw').value=Scenarios.content($('caseType').value,today()).text;$('switchCase').innerHTML=variationFor($('caseType').value)}
+}
+function trial(id,text){
+ const content=Scenarios.content(id,today());clearData();scene=id;inputKind='demo';raw=(text||content.text).trim();
+ mode='text';dirty=raw!==content.text;sourceName=content.name;lang='tra';analyze()
+}
+function useText(){
+ return (sample||scene)&&!crop?btn('instead','改用範例文字分析','ghost wide'):''
+}
+function useInstead(){
+ if(scene){trial(scene,sourceText||Scenarios.content(scene,today()).text);return}
+ const id=sample;if(id==='school'){trial('family');return}
+ const example=id==='meeting'?'Design review\nFriday, 22 January 2027\n3:00 PM - 4:30 PM\nVenue: Studio 3, Central\nPlease bring the latest draft.':'足球训练\n日期：2027年1月16日\n时间：下午3时至5时\n地点：九龙公园\n请自备球鞋和饮用水。';
+ clearData();sample=id;sourceName='模擬對話文字';raw=example;mode='text';analyze()
+}
+
+function privacy(){
+ modal('圖片與日程由你掌握',`<p>只讀取你這次選取的圖片或貼上的文字。網站不會登入微信或 WhatsApp，也不會上傳原圖或辨識結果。首次使用某個語言要連線下載辨識工具。</p><p>「重新開始」會清除本頁暫存。選用 Google 日曆會把該項的標題、時間、地點及你填寫的備註送交 Google。分享和下載的檔案也含日程資料，請自行保管。</p><p>日曆未授權此頁讀取儲存結果。請在手機日曆內確認，避免重複加入。</p><p class="small">本機文字辨識使用 <a href="./lens/NOTICE.txt" target="_blank" rel="noopener">Tesseract OCR 及其語言資料</a>。<a href="./lens/apache-2.0.txt" target="_blank" rel="noopener">Apache 2.0</a> · <a href="./lens/zlib-license.txt" target="_blank" rel="noopener">解壓縮程式授權</a> · <a href="./lucide.txt" target="_blank" rel="noopener">Lucide 圖示</a></p>${btn('close','知道了','solid wide')}`)
+}
+function language(){
+ modal('通知主要用哪種語言？',`<p>選擇圖片中的主要語言，可提高日期及地點的辨識準確度。</p><div class="stack">${Object.keys(langs).map(k=>btn('language',(lang===k?ic('check'):'')+langs[k],lang===k?'ghost':'outline',k)).join('')}</div>${source?'<p class="small">選擇後會重新辨識，取代目前修改。</p>':''}`)
+}
+function busy(){
+ page('busy',`<div class="narrow"><div class="stepTitle"><h1>正在讀取通知</h1></div><div class="panel"><div class="preview">${preview?`<img src="${preview}" alt="選取的通知">`:''}<div><h3>${esc(sourceName)}</h3><small>${langs[lang]} · 只在本機辨識</small></div></div><div class="proc"><div class="row"><b id="job" role="status">正在準備圖片</b><span id="pct"></span></div><div class="progress"><i id="bar" style="width:2%"></i></div><small>首次使用須下載這種語言的辨識工具。處理期間請保持畫面開啟。</small></div></div><div class="stack">${useText()}${btn('cancel','取消辨識','outline wide')}</div></div>`)
+}
+function progress(n){if(!$('bar'))return;const val=Math.round(Math.min(n,1)*100);$('job').textContent=n<.32?'載入本機辨識工具':n<.96?'正在辨識文字':'正在核對日期和時間';$('bar').style.width=val+'%';$('pct').textContent=val+'%'}
+function errorPage(message){
+ err=message;page('error',`<div class="narrow"><div class="stepTitle"><h1>未能完成辨識</h1></div><p class="warn">${esc(message)}</p>${source?overview():''}<div class="stack">${useText()}${btn('paste','貼上或修正通知文字','solid')}${btn('manual',ic('plus')+'自行填寫日程','outline')}${btn('reset','換一張圖片','outline')}</div></div>`)
+}
+function scaledImage(img){
+ const w=img.naturalWidth,h=img.naturalHeight,scale=Math.min(1,3400/Math.max(w,h),Math.sqrt(5200000/w/h));
+ if(!w||!h)throw Error('無法讀取圖片，請用手機截圖或轉為 JPEG。');
+ const c=document.createElement('canvas');c.width=Math.round(w*scale);c.height=Math.round(h*scale);
+ const g=c.getContext('2d',{alpha:false});g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality='high';g.drawImage(img,0,0,c.width,c.height);return c
+}
+async function openPicture(file,ex=-1,fromCamera=false){
+ const pref=lang;clearData();const ticket=session;
+ if(ex!==-1){sample=samples[ex][0];lang=samples[ex][1];sourceName='模擬截圖 · '+samples[ex][2]}else{lang=pref;sourceName=fromCamera?'相機拍攝':'相簿圖片'}
+ busy();let url;
+ try{
+ if(file&&(file.size>30000000||file.type==='image/svg+xml'))throw Error('請選擇 30 MB 以內的照片或截圖，例如 PNG 或 JPEG。');
+ url=ex===-1?URL.createObjectURL(file):'./examples/'+sample+'.png';
+ const img=new Image();img.src=url;await img.decode();
+ if(ticket!==session)return;
+ source=scaledImage(img);img.src='';if(ticket===session)await scan()
+ }catch(e){if(ticket===session)errorPage(ex!==-1?'未能載入模擬截圖。可直接分析範例文字，或連線後再試。':e.message?.includes('30 MB')?e.message:'圖片未能開啟。請改選 PNG、JPEG 或把內容截圖後再試。')}
+ finally{if(ex===-1&&url)URL.revokeObjectURL(url)}
+}
+function sectionImage(){
+ if(!crop)return source;
+ const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(source.width*crop.w));cv.height=Math.max(1,Math.round(source.height*crop.h));cv.getContext('2d').drawImage(source,source.width*crop.x,source.height*crop.y,cv.width,cv.height,0,0,cv.width,cv.height);return cv
+}
+async function scan(){
+ dialog.close();const ticket=++session;busy();const cv=sectionImage();raw='';err='';events=[];warnings=[];proposed=false;mode='image';
+ try{
+ const blob=await new Promise(resolve=>cv.toBlob(resolve,'image/jpeg',.9));
+ if(ticket!==session)return;
+ if(preview)URL.revokeObjectURL(preview);preview=blob?URL.createObjectURL(blob):'';busy();
+ if(!window.Lens)throw Error('辨識工具未載入。請檢查網絡後重新開啟此頁。');
+ const res=await Lens.recognize(cv,{lang,onProgress:progress});
+ if(ticket!==session)return;raw=res.text.trim().slice(0,24000);conf=res.confidence;analyze()
+ }catch(e){if(ticket===session&&e.name!=='AbortError')errorPage(e.message||'請裁剪後重試。')}
+ finally{if(cv!==source)cv.width=cv.height=1}
+}
+function cropPicture(){
+ if(!source)return;
+ modal('框選通知範圍',`<p class="small">在圖上由一角拖到對角，只框住需要的訊息。重新辨識會取代本次修改。</p><div class="cropArea" id="cropArea"><img alt="原圖" id="editor"><i id="picked"></i></div><p id="cropInfo" class="small">目前為整張圖片</p><div class="bottom">${btn('uncrop','重設全圖','outline')}${btn('recrop','重新辨識','solid')}</div>`);
+ $('editor').src=source.toDataURL('image/jpeg',.91);let start=null,chosen=crop;
+ const area=$('cropArea');
+ function point(e){const b=area.getBoundingClientRect(),clip=a=>Math.max(0,Math.min(1,a));return{x:clip((e.clientX-b.left)/b.width),y:clip((e.clientY-b.top)/b.height)}}
+ function display(){
+ const r=chosen||{x:0,y:0,w:1,h:1};
+ $('picked').style.cssText=`left:${r.x*100}%;top:${r.y*100}%;width:${r.w*100}%;height:${r.h*100}%`;
+ const okay=r.w*source.width>=55&&r.h*source.height>=25;
+ $('cropInfo').textContent=!okay?'範圍太小，請再框選。':chosen?`已選 ${Math.round(r.w*100)}% 闊、${Math.round(r.h*100)}% 高。`:'目前為整張圖片';
+ area.parentElement.querySelector('[data-do="recrop"]').disabled=!okay;
+ }
+ area.onpointerdown=e=>{start=point(e);area.setPointerCapture(e.pointerId);e.preventDefault()};
+ area.onpointermove=e=>{if(!start)return;let q=point(e);chosen={x:Math.min(q.x,start.x),y:Math.min(q.y,start.y),w:Math.abs(start.x-q.x),h:Math.abs(start.y-q.y)};display()};
+ area.onpointerup=area.onpointercancel=()=>{start=null};
+ dialog.querySelector('[data-do="uncrop"]').onclick=()=>{chosen=null;display()};
+ dialog.querySelector('[data-do="recrop"]').onclick=()=>{crop=chosen;scan()};
+ display()
+}
+
+
+const fmtDate=s=>s?`${s.slice(0,4)} 年 ${+s.slice(5,7)} 月 ${+s.slice(8)} 日（${'日一二三四五六'[new Date(s+'T00:00:00Z').getUTCDay()]}）`:'請填日期';
+function fmtTime(a){
+ if(!a.time)return '全天';
+ if(a.kind==='deadline'&&a.minutes===1)return a.time+' 截止';
+ if(!a.hasEnd&&a.kind==='event'&&a.minutes===30)return a.time+' 開始';
+ const d=new Date(a.date+'T'+a.time+':00Z');if(Number.isNaN(+d))return a.time;
+ d.setUTCMinutes(d.getUTCMinutes()+Number(a.minutes));const end=d.toISOString();
+ return a.time+' – '+(end.slice(0,10)===a.date?'':'翌日 ')+end.slice(11,16)
+}
+
+
+const alarms={0:'準時',5:'提前 5 分鐘',10:'提前 10 分鐘',15:'提前 15 分鐘',30:'提前 30 分鐘',45:'提前 45 分鐘',60:'提前 1 小時',90:'提前 90 分鐘',120:'提前 2 小時',180:'提前 3 小時',720:'提前 12 小時',1440:'提前 1 天',2880:'提前 2 天',4320:'提前 3 天'};
+const picked=()=>Agenda.exportRows(events,privateVisit);
+const pendingCheck=()=>picked().some(a=>a.warning)||warnings.length>0;
+function analyze(){
+ dialog.close();
+ if(!raw){errorPage('找不到文字。請換個角度拍照，或裁剪至只剩通知內容。');return}
+ const result=Agenda.build(raw);proposed=false;
+ events=result.events;group=result.key;notes=result.info;warnings=result.warnings;plan=result.plan;privateVisit=group==='clinic';
+ if(source&&mode==='image'&&conf<65)warnings.push('部分文字較模糊，請特別核對日期、時間和地點。');
+ expanded.clear();
+ const focus=events.find(a=>a.selected&&['meet','sale'].includes(a.role));
+ if(focus)expanded.add(focus);
+ review()
+}
+function demoCanvas(text){
+ const c=document.createElement('canvas'),ctx=c.getContext('2d',{alpha:false}),font='500 46px "PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif';
+ ctx.font=font;
+ const lines=[];
+ for(const row of text.split(/\n/)){
+   let t='';
+   for(const ch of row){
+     if(ctx.measureText(t+ch).width>960){lines.push(t);t=''}
+     t+=ch
+   }
+   if(t.trim())lines.push(t)
+ }
+ if(lines.length>20)throw Error('這段文字較長，請縮短後再試掃。');
+ c.width=1080;c.height=90+lines.length*82;ctx.fillStyle='#ffffff';ctx.fillRect(0,0,c.width,c.height);
+ ctx.fillStyle='#142d26';ctx.font=font;ctx.textBaseline='middle';
+ lines.forEach((t,i)=>ctx.fillText(t,55,83+82*i));
+ return c
+}
+async function sampleScan(){
+ if(!scene)return;
+ const val=mode==='image'&&sourceText?sourceText:raw;
+ const c=demoCanvas(val);
+ if(source)source.width=source.height=1;
+ sourceText=val;source=c;crop=null;lang='tra';sourceName='模擬截圖 · '+Scenarios.get(scene).name;
+ await scan()
+}
+function overview(){
+ return `<div class="panel preview">
+ ${preview?btn('photo',`<img src="${preview}" alt="查看通知原圖">`,'imageButton'):''}
+ <div><h3>${esc(sourceName||'貼上的通知')}</h3>
+ <small>${source?langs[lang]+' · '+(crop?'已裁剪':'按圖放大'):'只在本機處理'}</small>
+ <div class="inline">${btn('paste',raw?'核對文字':'貼上文字')}${source?btn('crop','裁剪重掃')+btn('lang','切換語言'):''}</div></div></div>`
+}
+function origin(){
+ if(!scene||source&&mode==='image'){
+   return overview()+(source&&mode==='image'?(useText()?'<div class="scanned">'+useText()+'</div>':''):
+   raw?`<details class="transcript"><summary>查看通知原文</summary><p>${esc(raw)}</p></details>`:'')
+ }
+ const s=Scenarios.get(scene);
+ const short=raw.length<175&&raw.split('\n').length<=9;
+ const parts=raw.split(/\n/);
+ const display=parts.map(t=>esc(t.replace(/([\u3400-\u9fff])(?=\d)/g,'$1 ').replace(/(\d)(?=[\u3400-\u9fff])/g,'$1 ')).replace(/\d{1,2}:\d\d|\d{1,2} 月 \d{1,2} 日/g,t=>'<span class="unbroken">'+t+'</span>')).join(scene==='client'?'':scene==='tickets'?'<br>':'　');
+ return `<div class="origin"><div class="source">${icon(s.media,17)}<span>模擬 ${esc(s.from)}</span>${btn('scanDemo',icon('ScanLine',16)+'試掃截圖','scanBtn')}</div>
+ ${short?`<p>${display}</p>`:`<details><summary>查看範例原文</summary><p>${esc(raw)}</p></details>`}</div>`
+}
+const briefDate=s=>`${+s.slice(5,7)} 月 ${+s.slice(8)} 日（${'日一二三四五六'[new Date(s+'T00:00:00Z').getUTCDay()]}）`;
+function alarmBar(a,i){
+ if(!a.time||!a.selected)return '';
+ const open=expanded.has(a),opts=a.options||[15,30,60],v=Agenda.alarmAt(a);
+ const active=a.alarm==null?'設定提醒':`${v} 提醒${a.alarm>0?'，'+alarms[a.alarm]:''}`;
+ return `<div class="alarmBox"><button type="button" class="rem" data-do="expand" data-i="${i}" aria-expanded="${open}">${icon('Bell',15)}<span>${active}</span>${icon(open?'ChevronUp':'ChevronDown',14)}</button>
+ ${open?`<div class="choices">${opts.map(n=>`<button type="button" class="choice ${a.alarm===n?'active':''}" aria-pressed="${a.alarm===n}" data-do="alarm" data-i="${i}-${n}">${alarms[n].replace('提前 ','')}</button>`).join('')}</div>`:''}</div>`
+}
+function rowLine(a,i){
+ const status=a.slotGroup?(a.selected?'已選時段':'選一個時段'):a.edited?'已編輯':a.changed?'已改期':a.unchanged?'期限不變':a.role==='presale'?'只限會員':a.role==='sale'&&a.selected?'已選取':a.role==='show'&&!a.selected?'購票後再加':a.role==='meal'&&!a.selected?'可選':a.kind==='prep'?'自訂準備':'';
+ const changed=a.changed&&a.from&&a.time&&a.from!==a.time;
+ const day=events.some(e=>e.date.slice(0,4)!==a.date.slice(0,4))?fmtDate(a.date):briefDate(a.date);
+ const clock=changed?`<span class="change"><del>${esc(a.from)}</del>${icon('ArrowRight',16)}<strong>${esc(a.time)}</strong></span>`:
+  `<strong>${!a.time?'全天':a.kind==='deadline'&&a.minutes===1?a.time+' 前':a.hasEnd?fmtTime(a):a.time}</strong>`;
+ return `<article class="line ${a.selected?'on':''} ${a.role==='sale'?'onSale':''}">
+ <div class="topLine"><label class="selection"><input type="checkbox" data-pick="${i}" ${a.selected?'checked':''} aria-label="${esc(a.title)}"><b>${esc(a.title)}</b>${status?`<span class="state ${a.changed?'edit':!a.selected?'other':''}">${status}</span>`:''}</label>
+ <button type="button" class="pencil" data-do="edit" data-i="${i}" aria-label="編輯${esc(a.title)}">${icon('Pencil',17)}</button></div>
+ <div class="date"><span>${day}</span>${clock}</div>
+ ${a.location?`<div class="where">${icon('MapPin',15)}${esc(a.location)}</div>`:''}
+ ${alarmBar(a,i)}
+ ${a.warning&&!/^這個日期未列年份，暫按 \d+ 年，請核對。$/.test(a.warning)?`<div class="warn">${esc(a.warning)}</div>`:''}
+ </article>`
+}
+function planning(){
+ if(!plan)return '';
+ const {date,reg,sub,actual,risk,lead,past,unknown}=plan;
+ const tip=risk==='late'?'已過交件限期。':risk==='same'?'剛好是交件日，未預留核對時間。':'仍在交件限期內。';
+ const made=events.some(a=>a.isEarly);
+ return `<div class="plan"><h3>${icon('CalendarClock',20)}預留 ${lead} 個工作日等編號</h3>
+ <p>若在 ${briefDate(reg.date)} 才報名，推算 ${briefDate(actual)} 收到編號，${tip}</p>
+ <p>建議最遲在 <b>${briefDate(date)}</b> 報名。${past?'此日已過，請即聯絡主辦方。':'最好再提早一天。'}</p><small>由交件日倒推，略過週末${unknown?'。未能核對該年假期':'及已知的香港公眾假期'}。實際以主辦方為準。</small>
+ ${past||made?'':btn('early',icon('Plus',17)+'加一項提早報名提醒','outline wide')}</div>`
+}
+function review(stay=false){
+ const meta=Scenarios.get(scene)||Scenarios.get(group);
+ const old=events.find(a=>a.changed&&a.from&&a.from!==a.time);
+ const info={client:'只提醒自己，不會向客戶發送報價。',tickets:'只提醒你準時買票，不會代為購票。',flight:'請核對出發地時區、客運大樓和航空公司的最新通知。',clinic:'請以院方的最新預約通知為準。',bill:'只作到期提醒，不會代你付款。',friends:'未確定的安排可取消勾選。',family:'回條限期和活動日可分開加入。',contest:'推算日期只供安排時間。'}[group];
+ const y=[...new Set(events.map(a=>a.date.slice(0,4)))];
+ const tip=y.length===1?y[0]+' 年 · 香港時間':'香港時間';
+ const title=group==='tickets'?'選擇想收到的提醒':events.length===2?'核對兩項安排':events.length?'核對日程':'核對通知';
+ const prep=events.map((a,i)=>(a.kind==='deadline'&&!events.some(q=>q.parent===a))?
+ btn('prep',icon('NotebookPen',18)+esc(a.role==='quote'?'另設準備報價的時間':events.filter(z=>z.kind==='deadline').length>1?'為「'+a.title+'」加準備日':'另設準備日')+icon('ChevronRight',17),'timeprep',i):'').join('');
+ const metaName=meta?meta.name:source?'辨識結果':'通知內容';
+ const button=btn(raw||source?'paste':'manual',raw||source?'改原文':'新增','navEdit');
+ const privacy=group==='clinic'?`<div class="plan private"><label><input type="checkbox" id="private" ${privateVisit?'checked':''}>匯出時隱藏覆診資料</label><p>${privateVisit?'報到及覆診改用「私人安排 · 報到」和「私人預約」，略去地點及備註。':'匯出會包含報到及覆診名稱、地點與備註。'}自行新增的日程保留原文。</p></div>`:'';
+ page('review',`<div class="narrow detail">${nav(metaName,button)}
+ ${origin()}
+ <div class="head"><h2>${title}</h2><span>${tip}</span></div>
+ ${warnings.map(t=>`<div class="warn">${esc(t)}</div>`).join('')}
+ ${events.length?`<section class="result">${events.map(rowLine).join('')}${old?`<div class="alert">${icon('CircleAlert',18)}<span>原定 ${old.priorDate&&old.priorDate!==old.date?esc(old.priorDate)+' ':''}${esc(old.from)} 的安排不會匯出。若早前已加入日曆，請一併更改舊日程。</span></div>`:''}</section>`:
+ `<section class="panel empty"><h3>未找到可加入的日程</h3><p>核對日期和時間，試試補上完整年份。若遇到取消通知，請先確認新安排。</p>${btn('paste','補充通知文字','outline wide')}</section>`}
+ ${privacy}${planning()}
+ <div class="rowExtras">${prep}${btn('manual',icon('Plus',17)+'新增一項','manual')}</div>
+ ${scene==='client'&&!events.some(a=>a.slotGroup)&&!dirty?btn('alternate',icon('RefreshCw',15)+'試試客戶提供兩個時段','variantLink',scene):''}
+ ${[...notes,info].filter(Boolean).map(t=>`<div class="bar">${icon('Info',16)}<span>${esc(t)}</span></div>`).join('')}
+ <div class="dock"><button type="button" data-do="continue" class="add" ${picked().length?'':'disabled'}>${icon('CalendarPlus',21)}<span aria-live="polite">${picked().length?'加入日曆 · '+picked().length+' 項':'請先勾選日程'}</span></button>
+ <p>${group==='tickets'?'請在手機日曆核對提醒時間。':'請在手機日曆確認儲存。'}</p></div></div>`,stay)
+}
+function redraw(target){
+ const y=window.scrollY;review(true);window.scrollTo(0,y);
+ if(target){const n=main.querySelector(target);n?.focus({preventScroll:true})}
+}
+
+function edit(i=-1,prepFor=-1,early=false){
+ const b=events[prepFor];
+ const a=events[i]||{title:b?'準備 · '+b.title:'',date:b?Gan.shift(b.date,-2):'',time:b?'09:00':'',minutes:30,notes:'',location:'',kind:b?'prep':'event',selected:true,alarm:b?0:null,quote:b?'預設從 '+b.date+' 倒推兩個工作日，這是可調整的建議。':'',parent:b};
+ if(early&&plan)Object.assign(a,{title:'提早報名 · 預留取得編號的時間',date:plan.date,time:'09:00',alarm:0,kind:'prep',quote:'由交件限期倒推 '+plan.lead+' 個工作日，並校對報名限期。',isEarly:true});
+ modal(i<0?b?'另設準備日':'新增日程':'編輯日程',`
+ ${b?`<div class="info">從 ${b.date} 倒推工作日，略過週末與已知的 2026、2027 年香港公眾假期。</div><div class="tabs" id="leads">${[1,2,3,5,7].map(n=>btn('shift',n+' 天',n===2?'on':'',n)).join('')}</div>`:''}
+ ${a.warning?`<div class="warn">${esc(a.warning)}</div>`:''}
+ <label class="field">日程名稱<input id="title" value="${esc(a.title)}" maxlength="110" autocomplete="off" placeholder="例如　考察集合"></label>
+ <div class="pair"><label class="field">日期<input type="date" id="day" value="${esc(a.date)}" min="2000-01-01" max="2099-12-31"></label>
+ <label class="field">香港時間<input type="time" id="time" value="${esc(a.time)}"></label></div>
+ <div class="row"><small>${a.kind==='deadline'?'限期預設以一分鐘標記。':'沒有時間會當作全天。'}</small>${btn('allDay','設為全天','quiet')}</div>
+ <div id="timing" class="pair"><label class="field">時長（分鐘）<input id="length" type="number" step="1" min="1" max="1440" inputmode="numeric" value="${a.minutes||30}"></label>
+ <label class="field">日曆檔提醒<select id="alarm"><option value="">不設定</option>${Object.entries(alarms).map(([k,t])=>`<option value="${k}" ${String(a.alarm)===k?'selected':''}>${t}</option>`).join('')}</select></label></div>
+ <label class="field">地點<input id="place" autocomplete="off" value="${esc(a.location)}" maxlength="120" placeholder="可留空"></label>
+ <details ${a.notes?'open':''}><summary>日程備註</summary><textarea id="notes" aria-label="日程備註" rows="2" maxlength="400">${esc(a.notes)}</textarea></details>
+ ${a.quote?`<details><summary>原文與依據</summary><div class="info" style="white-space:pre-line">${esc(a.quote)}</div></details>`:''}
+ <div class="danger" id="invalid" role="alert"></div>
+ <div class="bottom">${btn('close','取消','outline')}${btn('save','確認日程','solid')}</div>`);
+ const timing=()=>{$('timing').style.display=$('time').value?'grid':'none'};timing();
+ $('time').oninput=timing;dialog.querySelector('[data-do="allDay"]').onclick=()=>{$('time').value='';timing()};
+ let lead=b?2:0;
+ if(b){$('leads').onclick=e=>{const x=e.target.closest('button');if(!x)return;
+ lead=Number(x.dataset.i);$('day').value=Gan.shift(b.date,-lead);$('leads').querySelectorAll('button').forEach(n=>n.classList.toggle('on',n===x))}}
+ dialog.querySelector('[data-do="save"]').onclick=()=>{
+ const title=$('title').value.trim(),date=$('day').value,time=$('time').value,minutes=Number($('length').value);
+ if(!title||!date||!$('day').checkValidity()||time&&(!$('length').checkValidity()||!minutes)){$('invalid').textContent='請填妥名稱、日期及有效時長。';return}
+ const c={...a,edited:i>=0,hasEnd:!!time&&(a.hasEnd||a.minutes!==minutes||i<0),title,date,time,minutes:time?minutes:30,notes:$('notes').value.trim(),location:$('place').value.trim(),alarm:time&&$('alarm').value!==''?Number($('alarm').value):null,warning:date<today()?'此日期已過，請再核對。':'',selected:true};
+ if(b){if(date>=b.date){$('invalid').textContent='準備日要早於截止日。';return}
+ c.quote=date===Gan.shift(b.date,-lead)?`從 ${b.date} 提前 ${lead} 個工作日，屬自訂準備建議。`:'由你指定的準備日期。'}
+ if(early&&plan&&date>plan.reg.date){$('invalid').textContent='提早報名提醒不能晚於報名截止日。';return}
+ if(i<0)events.push(c);else{if(a.date!==c.date)events.filter(q=>q.parent===a).forEach(q=>{q.warning='原截止日已變動，請重新核對準備日。';q.selected=false});Object.assign(a,c)}
+ if(i>=0&&a.slotGroup)events.filter(q=>q!==a&&q.slotGroup===a.slotGroup).forEach(q=>q.selected=false);dirty=true;plan=Agenda.suggest(events,raw,today());
+ if(!sourceName)sourceName='自行填寫';
+ events.sort((x,y)=>(x.date+x.time).localeCompare(y.date+y.time));dialog.close();review(i>=0)
+ }
+}
+function chooseOutput(){
+ if(!picked().length)return;
+ if(pendingCheck()){
+ modal('請確認日期',`<p>以下安排有推算或待確認的資料。請對照原圖，確定無誤後繼續。</p>
+ ${warnings.length?`<div class="warn">${esc(warnings.join(' '))}</div>`:''}
+ ${picked().filter(a=>a.warning).map(a=>`<h3>${esc(a.title)}</h3><p>${fmtDate(a.date)} ${a.time||'全天'}</p><div class="warn">${esc(a.warning)}</div>`).join('')}
+ <div class="bottom">${btn('close','返回核對','outline')}${btn('confirmed','日期正確','solid')}</div>`)
+ }else deliver()
+}
+
+
+function calBlob(){return new File([MobileCalendar.ics(picked())],'InTimeHK-'+picked()[0].date+'.ics',{type:'text/calendar'})}
+function canShare(){try{return !!(navigator.share&&navigator.canShare?.({files:[calBlob()]}))}catch{return false}}
+function deliver(){
+ dialog.close();const list=picked(),ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const google=`<section class="panel"><h3>Google 日曆</h3><p class="box">逐項開啟預填表單。在 Google 日曆另設提醒，再按「儲存」。只在你按下開啟時，將該項的名稱、時間、地點和備註交給 Google。</p>${list.map((a,i)=>`<div class="eventOut"><div style="flex:1"><strong>${esc(a.title)}</strong><small>${a.date}　${a.time||'全天'} ${esc(a.location)}${Agenda.alarmAt(a)?`<br>另設 ${Agenda.alarmAt(a)} 提醒`:''}</small></div>${btn('google','開啟 Google','solid small',i)}</div>`).join('')}</section>`;
+ const ics=`<section class="panel"><div class="row"><h3>日曆檔案 · ${list.length} 項</h3>${ic('cal')}</div><p class="box">把所選日程一起加入支援 .ics 的日曆。開啟檔案後確認加入，並核對提示設定。日曆程式可能忽略檔案內的提醒。</p>
+ <div class="buttons">${btn('download',ic('download')+'下載日曆檔 .ics','solid wide')}${canShare()?btn('share',ic('share')+'分享至其他 App','outline wide'):''}</div>
+ <small>iPhone 若只顯示預覽，可經「郵件」開啟自己收到的 .ics 附件。Google 手機版建議逐項開啟。</small></section>`;
+ const apple=`<section class="panel"><div class="row"><h3>iPhone 捷徑</h3><small>試用</small></div>
+ <p class="box">首次使用請在 Safari 開啟下方檔案，檢查並加入捷徑，保留名稱 InTimeHK。之後按「用捷徑」，在系統日曆中確認。</p>
+ <a class="button ghost wide" href="./InTimeHK.shortcut" download="InTimeHK.shortcut">${ic('download')}下載 InTimeHK 捷徑</a>
+ <p class="box">捷徑只帶入標題和起訖時間。請自行補上地點及提醒。無法開啟時，可用日曆檔案。</p>
+ ${list.filter(a=>a.time).length?list.map((a,i)=>!a.time?'':`<div class="eventOut"><div style="flex:1"><strong>${esc(a.title)}</strong><small>${a.date}　${a.time}</small></div>${btn('shortcut','用捷徑','solid small',i)}</div>`).join(''):'<div class="info">全天日程請使用日曆檔案，或返回設定時間。</div>'}</section>`;
+ page('out',`<div class="narrow"><div class="stepTitle"><h1>選擇日曆</h1>${btn('back','返回編輯','quiet')}</div>
+ <p class="box">已選 ${list.length} 項。最後一步要在日曆內儲存，請勿重複加入。</p>
+ <div id="handoff" role="status"></div>
+ ${ics}
+ ${wxWeb?'<section class="panel wxPanel"><h3>微信內無法下載？</h3><p class="box">可複製所選日程，或在手機瀏覽器重新選圖並下載。只想試用可在這裏完成，毋須登入下方的日曆服務。</p><div class="stack">'+btn('wxCards','查看及複製日程','outline wide')+btn('wxHelp','用手機瀏覽器開啟','wxLink wide')+'</div></section>':''}
+ ${google+(ios?apple:'<details><summary>iPhone 捷徑使用說明</summary>'+apple+'</details>')}
+ ${btn('home','重新開始','outline wide')}<p class="footnote">本頁不會讀取日曆或確認儲存結果。</p></div>`)
+}
+function indicate(s){
+ const area=$('handoff');if(!area)return;area.className='info';area.textContent=s;area.scrollIntoView({behavior:'smooth',block:'nearest'})
+}
+function downloadCal(){
+ const file=calBlob(),url=URL.createObjectURL(file),link=document.createElement('a');
+ link.href=url;link.download=file.name;link.rel='noopener';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),90000);
+ indicate(wxWeb?'已嘗試下載。如沒有反應，可在下方複製日程，或改用手機瀏覽器。':'已產生日曆檔。開啟下載的 .ics 並確認加入，然後在日曆核對日期和提醒。')
+}
+async function shareCal(){
+ try{await navigator.share({files:[calBlob()]});indicate('請在接收檔案的 App 完成加入，再核對日曆。')}
+ catch(e){if(e.name!=='AbortError')indicate('這部裝置不支援分享日曆檔，請使用下載或逐項開啟。')}
+}
+
+const actions={
+ home:askHome,reset:home,cancel:home,help,privacy,close:()=>dialog.close(),lang:language,paste,
+ camera:()=>$('cameraFile').click(),album:()=>$('albumFile').click(),
+ quick,variant:id=>{$('raw').value=Scenarios.alternate(id,today());$('raw').focus()},alternate:id=>{trial(id,Scenarios.alternate(id,today()));dirty=false},instead:useInstead,catalog,leave,legacy,scenario:id=>trial(id),scanDemo:sampleScan,
+ runText:()=>{const value=$('raw').value.trim();if(!value){$('raw').focus();return}trial($('caseType').value,value)},
+ early:()=>edit(-1,-1,true),
+ expand:i=>{const a=events[i];if(expanded.has(a))expanded.delete(a);else expanded.add(a);redraw('[data-do="expand"][data-i="'+i+'"]')},
+ alarm:k=>{const [i,n]=k.split('-');events[i].alarm=Number(n);dirty=true;redraw('[data-do="alarm"][data-i="'+k+'"]')},
+ example:n=>openPicture(null,Number(n)),language:k=>{if(!(k in langs))return;lang=k;userLang=k;dialog.close();if(source)scan();else home()},
+ analyze:()=>{const value=$('raw').value.trim();if(!value){$('raw').focus();return}dirty=true;raw=value;conf=100;mode='text';if(!source&&!scene&&!sample)sourceName='貼上的通知';analyze()},
+ photo:()=>modal('原圖核對',`<img class="orig" src="${preview}" alt="選取的圖片"><div class="bottom">${btn('crop','裁剪重掃','outline')}${btn('close','返回','solid')}</div>`),
+ crop:cropPicture,manual:()=>edit(),edit:i=>edit(Number(i)),prep:i=>edit(-1,Number(i)),continue:chooseOutput,confirmed:deliver,back:()=>review(),
+ download:downloadCal,share:shareCal,wxHelp,wxCards,copyWX:()=>copyVisible('wxText'),copyURL:()=>copyVisible('wxURL'),
+ google:i=>{const u=MobileCalendar.google(picked()[Number(i)]);indicate('請在 Google 日曆確認時間、提醒和帳戶，再按「儲存」。');window.open(u,'_blank','noopener,noreferrer')},
+ shortcut:i=>{const u=MobileCalendar.shortcut(picked()[Number(i)]);indicate('若已安裝 InTimeHK，請按系統提示核對並儲存。未能開啟時，請改用 .ics。');window.location.href=u}
+};
+document.addEventListener('click',e=>{const a=e.target.closest('[data-do]');if(!a||a.disabled)return;const cb=actions[a.dataset.do];if(typeof cb==='function'){try{cb(a.dataset.i)}catch(e){toast(e.message||'操作未能完成，請重試。')}}});
+main.addEventListener('change',e=>{
+ if(e.target.id==='private'){privateVisit=e.target.checked;dirty=true;redraw('#private');return}
+ const i=e.target.dataset.pick;if(i===undefined)return;if(events[i].slotGroup&&e.target.checked)events.filter(q=>q.slotGroup===events[i].slotGroup).forEach(q=>q.selected=false);events[i].selected=e.target.checked;dirty=true;redraw('[data-pick="'+i+'"]')
+});
+for(const id of ['cameraFile','albumFile'])$(id).onchange=e=>{const f=e.target.files?.[0];if(f)openPicture(f,-1,id==='cameraFile')};
+document.addEventListener('paste',e=>{if(screenName!=='home'||dialog.open)return;const image=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(image){e.preventDefault();openPicture(image)}});
+home();

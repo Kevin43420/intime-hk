@@ -1,0 +1,63 @@
+趕得切 · 手機本機文字辨識
+In Time HK · On-device text recognition
+
+lens.js and read.js provide a local worker interface. The worker retrieves
+only public engine and selected language assets from this site's origin,
+then processes the chosen pixels in memory. No OCR API or remote model
+receives the user's photo. A network connection or cached copy of the
+assets is necessary. Check dates, times, names and locations against the
+original notice. OCR can make mistakes.
+
+Included software
+
+• tesseract.js-core 6.1.2 (Apache-2.0, see apache-2.0.txt).
+  https://github.com/naptha/tesseract.js-core
+  Tesseract.js contributors, including Kevin Kwok, Jerome Wu and Balearica.
+  Both LSTM JavaScript loaders are unchanged. lstm.bin and simd-lstm.bin
+  are lossless gzip containers of the matching WASM binaries. The worker
+  uses one build and one language per job. The package includes Tesseract
+  (https://github.com/tesseract-ocr/tesseract), Leptonica
+  (https://github.com/DanBloomberg/leptonica) and Emscripten runtime code
+  (https://github.com/emscripten-core/emscripten). See their projects for
+  upstream source and notices.
+
+• Language models chi_tra, chi_sim and eng from npm packages
+  @tesseract.js-data/chi_tra, @tesseract.js-data/chi_sim and
+  @tesseract.js-data/eng, version 1.0.0, 4.0.0_best_int, unmodified
+  compressed traineddata files renamed to .bin.
+  Packaging metadata identifies the MIT license, Balearica and Jerome Wu.
+  https://github.com/naptha/tessdata
+  Original Tesseract OCR models, Apache-2.0, see apache-2.0.txt.
+  https://github.com/tesseract-ocr/tessdata_best
+
+• WebAssembly SIMD validation bytes in read.js adapted from
+  wasm-feature-detect 1.10.1 (Surma, GoogleChromeLabs), Apache-2.0.
+  https://github.com/GoogleChromeLabs/wasm-feature-detect
+  Reworked to perform synchronous validation inside a dedicated worker.
+
+• gunzip.min.js from zlibjs 0.3.1, Copyright (c) 2012 imaya.
+  MIT, see zlib-license.txt. Used only as a gzip fallback.
+  https://github.com/imaya/zlib.js
+
+MIT license for model packaging
+
+Copyright (c) Balearica, Jerome Wu and tessdata package contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included
+in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
