@@ -190,7 +190,7 @@ function progress(n,detail={}){
  const isFile=phase==='assets';
  const val=isFile?(detail.total?Math.floor(100*detail.bytes/detail.total):0):
    phase==='decode'||phase==='start'?0:Math.min(100,Math.round(Math.max(0,n-.4)*100/.6));
- const labels={decode:'正在打開圖片',assets:detail.retry?'正在嘗試接續下載':'正在下載辨識工具',loader:'正在載入辨識程式',start:'正在啟動辨識',reading:'正在辨識文字',refine:'正在複核文字',plan:'正在整理日程'};
+ const labels={decode:'正在打開圖片',assets:detail.retry?'正在嘗試接續下載':'正在準備辨識工具',loader:'正在載入辨識程式',start:'正在啟動辨識',reading:'正在辨識文字',refine:'正在複核文字',plan:'正在整理日程'};
  const old=$('meter').dataset.phase;
  $('meter').hidden=['start','decode','loader'].includes(phase);
  if(old!==phase){
@@ -200,9 +200,9 @@ function progress(n,detail={}){
   slowTimer=setTimeout(()=>{
    if(ticket!==session||!$('slowNote'))return;
    let tip='相片打開較慢，可先把通知截圖。';
-   if(phase==='assets'||phase==='loader')tip='下載較慢，已收到的部分會留在本頁。';
+   if(phase==='assets'||phase==='loader')tip='相片已讀取。請保持本頁開啟，工具載入後會自動辨識。';
    else if(phase!=='decode')tip='文字較多，請保持畫面開啟。';
-   $('slowNote').textContent=tip+pasteTip;$('slowNote').hidden=false
+   $('slowNote').textContent=tip;$('slowNote').hidden=false
   },3800)
  }
  const heading=isFile&&val===100?'正在核對辨識工具':labels[phase];
@@ -210,7 +210,7 @@ function progress(n,detail={}){
  let note='正在準備適合手機辨識的尺寸。';
  if(phase==='assets'){
   const mb=b=>(b/1000000).toFixed(2);
-  note=detail.bytes===detail.total?'辨識工具已準備好。':`${mb(detail.bytes)} / ${mb(detail.total)} MB · ${detail.retry?'嘗試接續下載。':'圖片不會上傳。'}`
+  note=detail.bytes===detail.total?'辨識工具已準備好。':`${mb(detail.bytes)} / ${mb(detail.total)} MB · ${detail.retry?'嘗試接續下載。':'只下載工具和字庫。'}`
  }else if(phase==='loader')note='字庫已準備好，正在啟動手機辨識工具。';
  else if(phase!=='decode'){
   note=detail.compact?'已切換至輕量辨識。請保持畫面開啟。':'圖片會在手機上辨識。完成後可核對文字和時間。'
@@ -221,7 +221,6 @@ function progress(n,detail={}){
 const scanIssues={
  network:['辨識工具未載入','請檢查網絡或切換至 Wi-Fi。相片仍在本頁，可直接重試。'],
  stall:['網絡暫時沒有回應','已自動重試。請換個網絡，再從本頁繼續，無須重新選相。'],
- slow:['下載較慢，已暫停','已收到的部分會留在本頁，可以接着下載。'],
  invalid:['字庫未能通過檢查','網絡傳回的檔案不完整或格式不符。請切換網絡後重試。'],
  loader:['辨識工具未能啟動','請檢查網絡後重試。如微信限制載入，可在手機瀏覽器開啟。'],
  unsupported:['目前的瀏覽器無法辨識相片','可直接貼上文字，或用手機瀏覽器打開本頁再選相。'],
@@ -241,7 +240,7 @@ function errorPage(message,issue='empty'){
  const [title,why]=scanIssues[issue]||scanIssues.ocr;
  err=message||why;
  const again=source&&!['unsupported','empty','blank'].includes(issue)||failedImage&&['waiting','paused'].includes(issue);
- const retryLabel=['stall','slow','network'].includes(issue)?'繼續載入並辨識':['ocr','init','timeout'].includes(issue)?'改用輕量辨識':'重試這張相片';
+ const retryLabel=['stall','network'].includes(issue)?'繼續載入並辨識':['ocr','init','timeout'].includes(issue)?'改用輕量辨識':'重試這張相片';
  page('error',`<div class="narrow scanner" data-error="${esc(issue)}">
  <div class="stepTitle"><h1>${esc(title)}</h1></div><p class="warn" role="status">${esc(err)}</p>
  ${source&&!['unsupported','blank'].includes(issue)?overview(true):''}<div class="stack">

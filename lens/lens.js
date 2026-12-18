@@ -301,12 +301,12 @@
     function close(){
       if(job.dead)return;
       job.dead=true;
-      clearTimeout(expire);
       if(warming===job)warming=null;
       for(const stop of job.stops)stop();
     }
-    const expire=setTimeout(close,32000);
-    job.take=notify=>{clearTimeout(expire);job.notify=notify;warming=null;return job.promise};
+    // The picker may stay open for a while. A live transfer is governed by
+    // its inactivity timer; closing the picker explicitly still cancels it.
+    job.take=notify=>{job.notify=notify;warming=null;return job.promise};
     job.promise=Promise.all([file(build),file(codes[lang])].map(f=>acquire(f,job,()=>job.notify())));
     job.promise.then(close,close);
   }
@@ -317,7 +317,7 @@
       if(!canvas?.width||!canvas.height)return reject(fail('image'));
       const job={dead:false,retries:0,stops:new Set(),end};
       running=job;
-      let phase='assets',timer,limit,worker,last=-1,sent=false,loaderPending=true,received=0;
+      let phase='assets',timer,ocrLimit,worker,last=-1,sent=false,loaderPending=true,received=0;
       const pair=[file(build),file(codes[lang])],total=pair[0].size+pair[1].size;
       function emit(n,extra={}){
         if(job.dead)return;
@@ -329,13 +329,14 @@
         // loader deadline, renewed while this scan still receives data.
         if(loaderPending&&bytes>received)watch(12000,'loader');
         received=bytes;
-        const meter=Math.floor(bytes*100/total)+':'+job.retries;
+        // Show byte movement even on links slower than one percent per second.
+        const meter=Math.floor(bytes/5000)+':'+job.retries+':'+(bytes===total);
         if(last===meter)return;
         last=meter;emit(.04+.28*bytes/total,{bytes,total,retry:job.retries>0});
       }
       function end(err,result){
         if(job.dead)return;
-        job.dead=true;running=null;clearTimeout(timer);clearTimeout(limit);
+        job.dead=true;running=null;clearTimeout(timer);clearTimeout(ocrLimit);
         for(const stop of job.stops)stop();
         if(worker){worker.onmessage=null;worker.onmessageerror=null;worker.onerror=()=>discard()}
         if(err&&(sent||err.reason==='loader'))discard();else rest();
@@ -358,8 +359,8 @@
         download();
         watch(12000,'loader');
         const ready=prime().then(w=>{loaderPending=false;if(!job.dead)clearTimeout(timer);return w},()=>{throw fail('loader')});
-        // Allow slow but active transfers; a tap resumes from retained offsets.
-        limit=setTimeout(()=>end(fail('slow')),32000);
+        // A download may take minutes on a weak link. No wall-clock cap:
+        // transfer() already checks inactivity and retries interrupted loads.
         let pairReady;
         if(warming?.lang===lang){
           const started=warming;
@@ -371,8 +372,9 @@
           return data;
         })]);
         if(job.dead)return;
-        worker=w;clearTimeout(limit);clearTimeout(idle);
-        limit=setTimeout(()=>end(fail('timeout')),32000);
+        worker=w;clearTimeout(idle);
+        // Protect only the CPU-bound OCR job, once the downloads are over.
+        ocrLimit=setTimeout(()=>end(fail('timeout')),32000);
         phase='start';last=0;emit(.34,{compact:!worker||light});watch(7800,'init');
         // Give WebKit a paint before potentially expensive canvas work.
         await delay(20);
