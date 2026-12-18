@@ -81,7 +81,22 @@ function alternate(id,today){
  if(id==='clinic')return `海灣門診預約通知\n${year}年3月3日 09:30 覆診\n請提前20分鐘報到。\n地點：海灣門診二樓`;
  return ''
 }
-const api={list:catalogue,get,content,alternate};
+// Anonymous receipt, a second example under competitions and applications.
+// No registration identifiers, real names, links or expected results.
+function receipt(today){
+ let year=Math.max(2027,Number(today.slice(0,4)));
+ if(year+'-01-03'<today)year++;
+ return [
+  '創意挑戰賽',
+  '貴隊已成功完成報名。',
+  '請保留參賽編號。',
+  '隨信附上簡介會簡報。',
+  '有需要可申請算力資源。',
+  '報名及提交建議書截止日期：',
+  year+'年1月3日晚上11:59（香港時間）'
+ ].join('\n');
+}
+const api={list:catalogue,get,content,alternate,receipt};
 
 root.Scenarios=Object.freeze(api);
 if(typeof module==='object')module.exports=api

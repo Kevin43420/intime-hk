@@ -4,6 +4,7 @@
  * event outcomes are inputs. Only the notice and the local clock are used. */
 const Core=root.ChatParse||(typeof module==='object'?require('./chatparse.js'):null);
 const Work=root.Gan||(typeof module==='object'?require('./engine.js'):null);
+const Flow=root.TaskFlow||(typeof module==='object'?require('./tasks.js'):null);
 const T=Core.temporal, pad=n=>String(n).padStart(2,'0');
 const hkNow=()=>new Date(Date.now()+28800000).toISOString().slice(0,16);
 const unique=a=>[...new Set(a.filter(Boolean))];
@@ -278,9 +279,12 @@ function suggest(events,raw,today){
  return {date:target,reg,sub,actual,risk,lead,past:target<today,unknown:!/^202[67]/.test(sub.date)}
 }
 function build(input,opts={}){
+ input=String(input||'');
  const now=opts.now||hkNow(),today=opts.today||now.slice(0,10),text=cleanText(input);
- const key=category(text);
- const original=Core.extract(input,{today});
+ const facts=Flow.read(input);
+ let key=category(text);
+ if(facts.application&&(!key||key==='contest'||facts.hasSubmission&&facts.completed.has('entry')))key='contest';
+ const original=Core.extract(key==='contest'&&facts.application?facts.text:input,{today});
  const info=[],warnings=[];
  const use=['client','tickets','flight','clinic','bill','friends'].includes(key);
  const special=use?specialize(text,key,today):{events:[],warnings:[],info:[]};
@@ -297,12 +301,13 @@ function build(input,opts={}){
     if(x.role==='submit')x.title=naturalTitle('submit',t,text)
    }
  }
+ candidates=Flow.refine(facts,key,candidates);
  if(key==='bill'&&issue.test(text)&&!candidates.length)warnings.push('未找到明確的繳費限期。請核對帳單，發單日不能當作到期日。');
  info.push(...special.info);warnings.push(...special.warnings);
  if(zone.test(text))warnings.push('通知可能使用其他時區。請先把時間換算為香港時間，再在「編輯日程」核對。');
  if(input.length>24000||input.split('\n').some(t=>t.length>1500))warnings.push('通知較長，請分段輸入並核對有否遺漏。');
  if(T.relative.test(text)&&!warnings.some(m=>m.includes('相對日期')))warnings.push('通知有相對日期，請按原發送日核對。');
- const events=[];
+ let events=[];
  for(const c of candidates){
    if(!T.valid(c.date))continue;
    const a={...c,role:c.role||'',notes:'',warning:c.warning||'',location:c.location||''};
@@ -313,6 +318,10 @@ function build(input,opts={}){
    a.alarm=a.time?(rule?.[2]??(a.kind==='deadline'?1440:30)):null;
    a.options=rule?.[3]||[15,30,60];
    const past=a.date<today||(a.date===today&&a.time&&a.date+'T'+a.time<now);
+   if(!past&&a.time&&a.alarm&&a.kind==='deadline'){
+     const left=(Date.parse(a.date+'T'+a.time+':00Z')-Date.parse(now.slice(0,16)+':00Z'))/60000;
+     if(left<a.alarm)a.alarm=[720,180,60,30,15,5,0].find(n=>n<=left)??0;
+   }
    if(past&&!a.warning.includes('日期已過'))a.warning+='時間已過，請核對日期。';
    a.selected=!past&&!a.slotGroup&&!/時間格式不明|找到多個時間|同名項目/.test(a.warning);
    if(key==='tickets'&&['presale','show'].includes(a.role))a.selected=false;
@@ -323,6 +332,9 @@ function build(input,opts={}){
    if(events.length>=24){warnings.push('只列出首 24 個項目，請分段輸入。');break}
    events.push(a)
  }
+ const state=Flow.partition(events,facts,key);
+ events=state.events;
+ info.push(...state.info);
  for(const a of events){
    if(!a.slotGroup&&events.some(b=>b!==a&&a.title===b.title)&&!a.warning.includes('同名')){a.warning+='同名項目有不同日期或時間，請查證是否改期。';a.selected=false}
  }
@@ -340,7 +352,8 @@ function build(input,opts={}){
    if(takes?.time&&events.some(a=>['drop','boarding','gate','counter'].includes(a.role)&&a.time&&(a.date+a.time)>(takes.date+takes.time)))warnings.push('登機或寄艙時間遲於起飛時間，請核對日期及時區。')
  }
  events.sort((x,y)=>(x.date+x.time).localeCompare(y.date+y.time));
- return {key,events,info:unique(info),warnings:unique(warnings),plan:suggest(events,text,today)}
+ return {key,events,info:unique(info),warnings:unique(warnings),plan:suggest(events,text,today),
+   completed:state.completed,missing:state.missing,stepsFor:event=>Flow.stepsFor(event,facts,today)}
 }
 function alarmAt(a){
  if(!a.time||a.alarm==null)return '';
@@ -350,7 +363,7 @@ function alarmAt(a){
  return (v.slice(0,10)===a.date?'':`${+v.slice(5,7)} 月 ${+v.slice(8,10)} 日 `)+v.slice(11,16)
 }
 function exportRows(events,privateVisit=false){
- return events.filter(a=>a.selected).map(a=>privateVisit&&['check','visit'].includes(a.role)?
+ return events.filter(a=>a.selected&&!a.completed&&!a.parent?.completed).map(a=>privateVisit&&['check','visit'].includes(a.role)?
    {...a,title:a.role==='check'?'私人安排 · 報到':'私人預約',location:'',notes:''}:a)
 }
 const api=Object.freeze({build,alarmAt,suggest,hkNow,exportRows});

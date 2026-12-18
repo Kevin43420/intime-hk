@@ -107,3 +107,44 @@ input[type=checkbox]:checked:after{content:"";width:11px;height:6px;border:solid
 .wxPanel .stack{margin-bottom:0}#wxURL,#wxText{font-size:16px;user-select:text;-webkit-user-select:text}
 .legacyModal:not([open]){display:none}.legacyModal[open]{display:block;position:fixed;z-index:10000;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);background:white;box-shadow:0 0 0 200vmax rgba(9,37,32,.54);margin:0}
 .modalOpen{overflow:hidden}.modalOpen main,.modalOpen header{pointer-events:none}
+
+/* Confirmation messages and a short, optional work-back schedule. */
+.mailDemo,.doneItem,.stepsHead,.stepsHead h3,.stepRow,.taskFoot{display:flex;align-items:center}
+.mailDemo{width:100%;text-align:left;gap:13px;color:var(--pine);border:1px solid #cee6d9;background:#e5f3eb;border-radius:18px;padding:12px 16px;margin:0 0 10px}
+.mailIcon{display:grid;place-items:center;width:44px;height:44px;color:var(--pine);background:#d7f57e;border-radius:14px}
+.mailDemo b{font-size:16px;display:block;line-height:1.4}.mailDemo small{display:block;font-size:14px;color:#3e6255;font-weight:450;margin-top:3px}
+.mailDemo>svg{margin-left:auto;color:var(--act)}
+.doneList{margin-top:12px;background:var(--soft);border-radius:15px;padding:3px 13px}
+.doneItem{min-height:43px;gap:8px;color:var(--pine);font-size:14px;font-weight:480;overflow-wrap:anywhere}
+.doneItem+.doneItem{border-top:1px solid #cde5d8}
+.doneTick{background:#c9e8d7;color:var(--pine);display:grid;place-items:center;width:21px;height:21px;border-radius:100%;flex-shrink:0}
+.doneItem b{font-weight:670;margin-right:3px}
+.undo,.complete{flex-shrink:0;color:var(--act);font-size:14px;margin-left:auto;font-weight:600;min-height:42px}
+.taskFoot{justify-content:space-between;flex-wrap:wrap;gap:0 6px}
+.taskFoot .rem{min-height:42px;margin-left:30px;text-align:left}
+.taskFoot:has(.choices) .alarmBox{flex:1 1 100%}
+.complete{font-size:13px;padding:0 1px}
+.workSteps{margin-top:14px;border-radius:19px;border:1px solid var(--line);background:#fff;padding:14px 16px 13px}
+.stepsHead{gap:6px;margin:0 0 5px;justify-content:space-between}
+.stepsHead h3{gap:7px;font-size:16px;font-weight:680}
+.stepsHead>span{font-size:13px;color:var(--sub)}
+.workSteps ol{margin:0;padding:0;list-style:none}
+.stepRow{align-items:center;justify-content:space-between;gap:8px;width:100%;color:var(--ink);padding:8px 0;min-height:52px}
+.stepRow>time{font-size:13px;min-width:62px;white-space:nowrap;color:var(--sub);font-weight:500;text-align:left}
+.stepRow b{flex:1;font-size:15px;text-align:left;font-weight:580;letter-spacing:-.015em;overflow-wrap:anywhere}
+.stepRow>span{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;font-size:13px;font-weight:600;color:var(--act);background:var(--soft);border-radius:10px;padding:7px}
+.workSteps li+li{border-top:1px solid #e8eeeb}
+.workSteps p{font-size:13px;line-height:1.6;color:var(--sub);margin:5px 0 0}
+.doneEmpty{padding:24px;text-align:center}.doneEmpty svg{margin-bottom:8px;color:var(--act)}
+.doneEmpty p{font-size:15px;color:var(--sub);margin-bottom:0}
+.taskFoot .complete:only-child{margin-top:-2px}
+@media(max-width:386px){
+ .mailDemo{padding:11px 13px;gap:10px}.mailIcon{height:40px;width:40px}
+ .workSteps{padding:13px 12px}.stepRow{gap:5px}.stepRow b{font-size:14px}
+ .stepRow>time{min-width:57px;font-size:12px}.stepRow>span{padding:6px 5px}
+ .taskFoot .rem{margin-left:0}.taskFoot{padding-left:4px}
+ .doneList{padding:3px 10px}.doneItem{gap:6px}
+ .doneItem,.undo{font-size:13px}
+}
+@media(hover:hover){.stepRow:hover>span,.mailDemo:hover{background:#d4ebdf}.complete:hover,.undo:hover{text-decoration:underline}}
+
