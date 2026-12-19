@@ -1,14 +1,18 @@
 趕得切 · 手機本機文字辨識
 In Time HK · On-device text recognition
 
-lens.js and read.js run on this device, in a worker where available.
-Only public scripts, the OCR engine and the selected language data are
-requested from this site. Partially downloaded binaries stay in memory
-for retries. The page may cache verified engine and language files for
-later use. Pictures and recognized text are never put into that cache
-or sent to a recognition service. A connection or cached copies of the
-assets are necessary. Check dates, times, names and locations against
-the original notice. OCR can make mistakes.
+The first pass compares strokes with shapes rendered locally using the
+device's installed fonts. It requires no separate language download.
+The web scripts are bundled into lens/app.js. Only the app files and
+public example assets are requested for this path.
+
+If the first pass is inconclusive or the user chooses full recognition,
+lens.js and read.js can download the OCR engine and selected language
+data from this same site. A worker is used when available. Partial binary
+downloads stay in memory for retries. The page may cache verified engine
+and language files. Pictures and recognized text are never placed in
+that cache or sent to a recognition service. Check dates, times, names
+and locations against the original notice. OCR can make mistakes.
 
 Included software
 

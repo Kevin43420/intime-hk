@@ -52,7 +52,14 @@ function normalizeMail(input) {
    .filter(s=>s&&!T.command.test(s)&&!T.channel.test(s));
  // Match wrapped text from an email or narrow screenshot. Do not carry
  // status from one task to the next just because their lines are adjacent.
- return rows.join('\n')
+ return rows.map((s,i)=>{
+   const next=rows[i+1]||'';
+   // A complete receipt ends its clause even when a screenshot drops the full
+   // stop before the next task. Keep broken-up words and conjunctions intact.
+   if(!/[。！？!?.；;]$/.test(s)&&receipts.entry.test(s)&&!receipts.submit.test(s)&&
+      /^(?:提交|[遞递]交|交件|上[傳传]|建[議议][書书]|作品|提案|方案|[計计][劃划][書书]|(?:proposal|submission)\b)/i.test(next))return s+'。';
+   return s;
+ }).join('\n')
    .replace(/([建議议書书劃划案品名日])\n(?=(?:[議议][書书]|[書书]|及提交|提交|截止|限期|最[遲迟]|[日时時]期|[（(]星期))/g,'$1')
    .replace(/(已|[報报]名已|成功|完成|提交|交件|[報报]名及提交)\n(?=(?:[報报]名|[參参][賽赛]|已?成功|完成|建[議议]|提案|作品|提交))/g,'$1')
    .replace(/(\d{1,2})\n(?=(?:[年月日]|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec))/gi,'$1 ')

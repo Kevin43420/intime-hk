@@ -42,7 +42,7 @@ function page(name,html,noScroll=false){screenName=name;document.body.dataset.vi
 function clearData(keepInput=false){
  clearTimeout(timer);$('toast').className='';$('toast').textContent='';
  completed=[];missing='';stepsFor=()=>[];receiptSample=false;
- session++;stopScan(keepInput);failedImage=null;lastIssue='';scene=mode=group=inputKind=sourceText=noticeTag='';scanningExample=privateVisit=dirty=false;expanded.clear();notes=[];plan=null;if(source)source.width=source.height=1;source=null;crop=null;
+ session++;stopScan(keepInput);failedImage=null;lastIssue='';fastMode=false;rescanPending=false;scene=mode=group=inputKind=sourceText=noticeTag='';scanningExample=privateVisit=dirty=false;expanded.clear();notes=[];plan=null;if(source)source.width=source.height=1;source=null;crop=null;
  preview=sample=err=raw=sourceName=handoff='';conf=100;events=[];warnings=[];proposed=false;
  if(!keepInput)$('cameraFile').value=$('albumFile').value='';dialog.close();dialog.replaceChildren()
 }
@@ -98,14 +98,14 @@ function wxCards(){
  modal('所選日程',`<p>以下是香港時間。複製後可在手機日曆手動加入。請在日曆內核對提示。</p><textarea id="wxText" readonly aria-label="所選日程" rows="8">${esc(s)}</textarea><p class="small">只列本次勾選的資料。複製後，內容會存入系統剪貼簿。</p><div class="bottom">${btn('close','返回','outline')}${btn('copyWX','複製日程','solid')}</div>`);
 }
 function help(){
- modal('從群組通知加入日曆',`<ol><li>先在微信或 WhatsApp 把訊息截圖存到相簿。也可複製文字，或直接拍攝紙本通知。</li><li>選擇繁體、簡體或英文，再按「選擇截圖」。首次辨識須連線下載字庫。下載中斷會自動重試一次。留在本頁，可繼續使用同一張相片。</li><li>已完成的項目會列在待辦事項上方。若判斷有誤，可按「改為待辦」。準備步驟由你選擇加入。</li><li>點日程名稱以勾選，按鉛筆改時間、地點和時長。點鈴鐺調整提醒。</li><li>按「加入日曆」，開啟日曆檔或逐項填入 Google 日曆。請在日曆內再確認儲存和提醒。</li></ol>
+ modal('從群組通知加入日曆',`<ol><li>先在微信或 WhatsApp 把訊息截圖存到相簿。也可複製文字，或直接拍攝紙本通知。</li><li>選擇繁體、簡體或英文，再按「選擇截圖」。清晰的文字可直接在手機辨識。遇到複雜版面，會連線下載完整字庫。長時間沒有進度可貼上文字。</li><li>已完成的項目會列在待辦事項上方。若判斷有誤，可按「改為待辦」。準備步驟由你選擇加入。</li><li>點日程名稱以勾選，按鉛筆改時間、地點和時長。點鈴鐺調整提醒。</li><li>按「加入日曆」，開啟日曆檔或逐項填入 Google 日曆。請在日曆內再確認儲存和提醒。</li></ol>
  <div class="info">所有時間按香港時間處理。其他時區須先換算。標記完成只影響本次匯出，舊日曆的提醒須自行移除。</div>
  <p>未有相片時可選首頁任一情境，先分析模擬文字，再按「試掃截圖」實際辨識。嫌網絡慢可以只試文字。</p>
  <p>如微信內無法開相機或下載，請先用手機拍照，改在 Safari 或 Chrome 選相。</p>
  <div class="stack">${btn('legacy',icon('ScanText',18)+'試掃三種語言','ghost wide')}${btn('privacy','資料與權限','outline wide')}</div>`)
 }
 function legacy(){
- modal('試掃中英文截圖',`<p>以下為模擬對話，會在裝置上實際辨識。首次使用需載入相應字庫。</p>
+ modal('試掃中英文截圖',`<p>以下為模擬對話，會在裝置上實際辨識。讀不清的圖片可能需要下載完整字庫。</p>
  <div class="stack">${samples.map(([key,l,a,t],i)=>btn('example',`<img width="48" height="67" src="./examples/${key}-small.jpg" alt=""><span>${esc(a)}<small>${esc(t)}</small></span>${icon('ScanText',19)}`,'legacy',i)).join('')}</div>`)
 }
 function askHome(){
@@ -149,12 +149,12 @@ function useInstead(){
 }
 
 function privacy(){
- modal('圖片與日程由你掌握',`<p>只讀取你這次選取的圖片或貼上的文字。網站不會登入微信或 WhatsApp，也不會上傳原圖或辨識結果。首次使用某個語言要連線下載辨識工具。手機可以快取工具和字庫，以便下次直接使用。圖片和辨識文字不會寫入該快取。</p><p>「重新開始」會清除本頁的圖片及日程。選用 Google 日曆會把該項的標題、時間、地點及你填寫的備註送交 Google。分享和下載的檔案也含日程資料，請自行保管。</p><p>日曆未授權此頁讀取儲存結果。請在手機日曆內確認，避免重複加入。</p><p class="small">本機文字辨識使用 <a href="./lens/NOTICE.txt" target="_blank" rel="noopener">Tesseract OCR 及其語言資料</a>。<a href="./lens/apache-2.0.txt" target="_blank" rel="noopener">Apache 2.0</a> · <a href="./lens/zlib-license.txt" target="_blank" rel="noopener">解壓縮程式授權</a> · <a href="./lucide.txt" target="_blank" rel="noopener">Lucide 圖示</a></p>${btn('close','知道了','solid wide')}`)
+ modal('圖片與日程由你掌握',`<p>只讀取你這次選取的圖片或貼上的文字。網站不會登入微信或 WhatsApp，也不會上傳原圖或辨識結果。快速辨識使用手機字體，不用另下載字庫。若讀不清，完整辨識會下載相應工具和字庫，手機可快取以供下次使用。圖片和辨識文字不會寫入該快取。</p><p>「重新開始」會清除本頁的圖片及日程。選用 Google 日曆會把該項的標題、時間、地點及你填寫的備註送交 Google。分享和下載的檔案也含日程資料，請自行保管。</p><p>日曆未授權此頁讀取儲存結果。請在手機日曆內確認，避免重複加入。</p><p class="small">完整辨識使用 <a href="./lens/NOTICE.txt" target="_blank" rel="noopener">Tesseract OCR 及其語言資料</a>。<a href="./lens/apache-2.0.txt" target="_blank" rel="noopener">Apache 2.0</a> · <a href="./lens/zlib-license.txt" target="_blank" rel="noopener">解壓縮程式授權</a> · <a href="./lucide.txt" target="_blank" rel="noopener">Lucide 圖示</a></p>${btn('close','知道了','solid wide')}`)
 }
 function language(){
  modal('通知主要用哪種語言？',`<p>選擇圖片中的主要語言，可提高日期及地點的辨識準確度。</p><div class="stack">${Object.keys(langs).map(k=>btn('language',(lang===k?ic('check'):'')+langs[k],lang===k?'ghost':'outline',k)).join('')}</div>${source?'<p class="small">選擇後會重新辨識，取代目前修改。</p>':''}`)
 }
-const onWeChatWiFi=()=>/NetType\/WIFI/i.test(navigator.userAgent)&&!navigator.connection?.saveData;
+let fastMode=false,rescanPending=false;
 const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent);
 const pasteTip=appleMobile?'如「相片」能選取文字，可長按通知內容複製，再回來貼上。':'也可在微信長按圖片，選「提取文字」後複製貼上。';
 let decodeStop=null,slowTimer,failedImage=null,lastIssue='';
@@ -167,8 +167,6 @@ function pickImage(id){
  const input=$(id);input.value='';
  // Do not wait on a promise before invoking the iOS system picker.
  input.click();
- if(onWeChatWiFi())window.Lens?.warm?.(lang);
- else window.Lens?.prime?.()
 }
 function busy(){
  clearTimeout(slowTimer);
@@ -181,7 +179,7 @@ function busy(){
  <small id="phaseNote">正在準備適合手機辨識的尺寸。</small></div></section>
  <div id="slowNote" class="info" role="status" hidden></div>
  <div class="stack">${useText()}${btn('scanPaste',icon('ClipboardPaste',18)+'改用貼上文字','ghost wide')}
- ${btn('cancel','取消辨識','outline wide')}</div></div>`);
+ ${btn('cancel',rescanPending?'返回快速結果':'取消辨識','outline wide')}</div></div>`);
  progress(.02,{phase:'decode'})
 }
 function progress(n,detail={}){
@@ -190,9 +188,9 @@ function progress(n,detail={}){
  const isFile=phase==='assets';
  const val=isFile?(detail.total?Math.floor(100*detail.bytes/detail.total):0):
    phase==='decode'||phase==='start'?0:Math.min(100,Math.round(Math.max(0,n-.4)*100/.6));
- const labels={decode:'正在打開圖片',assets:detail.retry?'正在嘗試接續下載':'正在準備辨識工具',loader:'正在載入辨識程式',start:'正在啟動辨識',reading:'正在辨識文字',refine:'正在複核文字',plan:'正在整理日程'};
+ const labels={decode:'正在打開圖片',fast:'正在核對日期和時間',assets:detail.retry?'正在嘗試接續下載':'正在準備完整辨識',loader:'正在載入辨識程式',start:'正在啟動辨識',reading:'正在辨識文字',refine:'正在複核文字',plan:'正在整理日程'};
  const old=$('meter').dataset.phase;
- $('meter').hidden=['start','decode','loader'].includes(phase);
+ $('meter').hidden=['start','decode','loader','fast'].includes(phase);
  if(old!==phase){
   clearTimeout(slowTimer);$('slowNote').hidden=true;
   $('meter').dataset.phase=phase;
@@ -211,7 +209,8 @@ function progress(n,detail={}){
  if(phase==='assets'){
   const mb=b=>(b/1000000).toFixed(2);
   note=detail.bytes===detail.total?'辨識工具已準備好。':`${mb(detail.bytes)} / ${mb(detail.total)} MB · ${detail.retry?'嘗試接續下載。':'只下載工具和字庫。'}`
- }else if(phase==='loader')note='字庫已準備好，正在啟動手機辨識工具。';
+ }else if(phase==='fast')note='先在手機辨識清晰文字，圖片不會上傳。';
+ else if(phase==='loader')note='字庫已準備好，正在啟動手機辨識工具。';
  else if(phase!=='decode'){
   note=detail.compact?'已切換至輕量辨識。請保持畫面開啟。':'圖片會在手機上辨識。完成後可核對文字和時間。'
  }
@@ -253,6 +252,7 @@ function errorPage(message,issue='empty'){
  ${wxWeb?btn('wxHelp',appleMobile?'在 Safari 開啟的方法':'如何在瀏覽器開啟？'):''}</div></div>`)
 }
 function pausePaste(){
+ if(rescanPending){restoreFast();paste();return}
  session++;stopScan();errorPage('','paused');paste()
 }
 function retryScan(){
@@ -321,7 +321,6 @@ async function openPicture(file,ex=-1,fromCamera=false){
  busy();
  try{
   if(file&&(!file.size||file.size>30000000||/svg|pdf/i.test(file.type)||/\.svgz?$/i.test(file.name)))throw Error('format');
-  window.Lens?.prime?.();
   failedImage=[file,ex,fromCamera];
   const canvas=await loadPhoto(file,ex===-1?'':'./examples/'+sample+'.png');
   if(ticket!==session){canvas.width=canvas.height=1;return}
@@ -361,9 +360,9 @@ function noContrast(cv){
  }catch{return false}
  finally{if(check)check.width=check.height=1}
 }
-async function scan(light=false){
+async function scan(light=false,full=false){
  dialog.close();const ticket=++session;
- raw='';err='';events=[];warnings=[];proposed=false;mode='image';preview='';completed=[];missing='';plan=null;
+ if(!rescanPending){fastMode=false;raw='';err='';events=[];warnings=[];proposed=false;mode='image';preview='';completed=[];missing='';plan=null}
  if(screenName!=='busy')busy();
  let cv;
  try{
@@ -371,14 +370,34 @@ async function scan(light=false){
   if(preview&&$('thumb'))$('thumb').innerHTML=`<img src="${preview}" alt="選取的通知">`;
   if(noContrast(cv)){window.Lens?.cancel();errorPage('','blank');return}
   if(!window.Lens){errorPage('','loader');return}
-  const res=await Lens.recognize(cv,{lang,light,onProgress:(n,d)=>{if(ticket===session)progress(n,d)}});
-  if(ticket!==session)return;clearTimeout(slowTimer);
+  let res;
+  if(!full&&!light&&Lens.first){
+    progress(.04,{phase:'fast'});
+    await new Promise(r=>setTimeout(r,24));
+    if(ticket!==session)return;
+    res=Lens.first(cv,lang,Agenda);
+  }
+  const quick=!!res;
+  if(!res)res=await Lens.recognize(cv,{lang,light,onProgress:(n,d)=>{if(ticket===session)progress(n,d)}});
+  if(ticket!==session)return;
+  clearTimeout(slowTimer);
+  if(rescanPending&&(!res.text||!Agenda.build(res.text).events.length))return restoreFast('未讀到更多日程，已保留快速結果。');
+  rescanPending=false;fastMode=quick;
   raw=res.text.trim().slice(0,24000);conf=res.confidence;analyze()
  }catch(e){
-  if(ticket===session&&e.name!=='AbortError')errorPage('',e.reason||'ocr')
+  if(ticket===session&&e.name!=='AbortError'){
+    if(rescanPending)return restoreFast('完整辨識未能完成，已保留快速結果。');
+    errorPage('',e.reason||'ocr')
+  }
  }finally{if(cv&&cv!==source)cv.width=cv.height=1}
 }
 
+function deepScan(){
+ modal('完整辨識',`<p>如有錯字、漏項或複雜排版，可用完整字庫再讀一次。首次下載約 3 至 4 MB，需時視乎網絡。圖片只在手機處理。</p><p>成功後會重新分析，取代現有勾選和修改。</p><div class="bottom">${btn('close','保留結果','outline')}${btn('readFull','重新辨識','solid')}</div>`)
+}
+function restoreFast(message){
+  session++;stopScan();rescanPending=false;review();if(message)toast(message)
+}
 function turnCanvas(image,quarter){
  const c=document.createElement('canvas');
  c.width=quarter%2?image.height:image.width;c.height=quarter%2?image.width:image.height;
@@ -478,9 +497,9 @@ async function sampleScan(){
 function overview(failed=false){
  return `<div class="panel preview">
  ${preview?btn('photo',`<img src="${preview}" alt="查看通知原圖">`,'imageButton'):''}
- <div><h3>${esc(sourceName||'貼上的通知')}</h3>
+ <div><h3>${esc(sourceName||'貼上的通知')}${fastMode&&mode==='image'?' · 快速辨識':''}</h3>
  <small>${source?langs[lang]+' · '+(crop?'已裁剪':'按圖放大'):'只在本機處理'}</small>
- <div class="inline">${failed?'':btn('paste',raw?'核對文字':'貼上文字')}${source?((failed&&lastIssue==='empty')?'':btn('crop','裁剪重掃'))+btn('lang','切換語言'):''}</div></div></div>`
+ <div class="inline">${failed||fastMode&&mode==='image'?'':btn('paste',raw?'核對文字':'貼上文字')}${source?((failed&&lastIssue==='empty')?'':btn('crop','裁剪重掃'))+btn('lang','切換語言')+(fastMode&&mode==='image'?btn('deepScan','完整辨識'):''):''}</div></div></div>`
 }
 function origin(){
  if(!scene||source&&mode==='image'){
@@ -600,7 +619,7 @@ function review(stay=false){
  const prep=events.map((a,i)=>(a.kind==='deadline'&&!(a.role==='submit'&&steps)&&!events.some(q=>q.parent===a))?
  btn('prep',icon('NotebookPen',18)+esc(a.role==='quote'?'另設準備報價的時間':events.filter(z=>z.kind==='deadline').length>1?'為「'+a.title+'」加準備日':'另設準備日')+icon('ChevronRight',17),'timeprep',i):'').join('');
  const metaName=receiptSample?'比賽與申請':group==='poster'?'活動海報':meta?meta.name:source?'辨識結果':'通知內容';
- const button=btn(raw||source?'paste':'manual',raw||source?'改原文':'新增','navEdit');
+ const button=btn(raw||source?'paste':'manual',fastMode&&mode==='image'?'核對文字':raw||source?'改原文':'新增','navEdit');
  const privacy=group==='clinic'?`<div class="plan private"><label><input type="checkbox" id="private" ${privateVisit?'checked':''}>匯出時隱藏覆診資料</label><p>${privateVisit?'報到及覆診改用「私人安排 · 報到」和「私人預約」，略去地點及備註。':'匯出會包含報到及覆診名稱、地點與備註。'}自行新增的日程保留原文。</p></div>`:'';
  page('review',`<div class="narrow detail">${nav(metaName,button)}
  ${origin()}
@@ -711,7 +730,7 @@ async function shareCal(){
 }
 
 const actions={
- home:askHome,reset:home,cancel:home,help,privacy,close:()=>dialog.close(),lang:language,paste,
+ home:askHome,reset:home,cancel:()=>rescanPending?restoreFast():home,deepScan,readFull:()=>{rescanPending=true;scan(false,true)},help,privacy,close:()=>dialog.close(),lang:language,paste,
  camera:()=>pickImage('cameraFile'),album:()=>pickImage('albumFile'),retryScan,scanPaste:pausePaste,
  receipt:receiptDemo,complete:i=>complete(Number(i)),undoDone:i=>undoDone(Number(i)),step:chooseStep,missing:()=>edit(-1,-1,false,null,true),
  quick,variant:id=>{$('raw').value=Scenarios.alternate(id,today());$('raw').focus()},alternate:id=>{trial(id,Scenarios.alternate(id,today()));dirty=false},instead:useInstead,catalog,leave,legacy,scenario:id=>trial(id),scanDemo:sampleScan,
@@ -738,6 +757,4 @@ for(const id of ['cameraFile','albumFile']){
 }
 document.addEventListener('paste',e=>{if(screenName!=='home'||dialog.open)return;const image=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(image){e.preventDefault();openPicture(image)}});
 if(location.hash==='#receipt')receiptDemo();else home();
-// Only the small scripts are warmed on Wi-Fi. Language files wait for a
-// photo action, and warming never blocks the home screen.
-if(wxWeb&&onWeChatWiFi())window.Lens?.prime?.();
+// Use the installed fonts first. Request full OCR assets only when needed.

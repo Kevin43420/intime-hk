@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const base=new URL('.',document.currentScript?.src||new URL('./lens/',document.baseURI));
-  const script=new URL('read.js?v=scan6',base).href;
+  const script=new URL('read.js?v=scan7',base).href;
   const version='intime-hk-ocr-v1';
   const files={
     'simd-lstm':[1066823,'2393b30a00c64951c544791d9d9a90d830479d578f891614109f4e0f6839b33d'],
@@ -262,9 +262,9 @@
   }
   // A phone photo can be many megapixels. Resize before reading pixels and
   // transfer one byte per pixel, not a full RGBA image, to the recognizer.
-  function pixels(canvas,small){
+  function pixels(canvas,small,shortEdge=920){
     const w=canvas.width,h=canvas.height;
-    const scale=Math.min((small?1750:2750)/Math.max(w,h),Math.sqrt((small?1250000:2440000)/(w*h)),Math.max(1,920/Math.min(w,h)));
+    const scale=Math.min((small?1750:2750)/Math.max(w,h),Math.sqrt((small?1250000:2440000)/(w*h)),Math.max(1,shortEdge/Math.min(w,h)));
     const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
     let view=canvas;
     try{
@@ -399,5 +399,40 @@
       perform().catch(e=>end(e.reason?e:fail(phase==='assets'?'network':phase==='start'?'init':'ocr')));
     });
   }
-  self.Lens=Object.freeze({recognize,cancel,prime,warm});
+  // Quick recognition requires no network, model binary or WebAssembly.
+  function first(canvas,lang,parser){
+    if(!self.QuickReader)return;
+    let packet;
+    try{
+      packet=pixels(canvas,false);
+      const first=QuickReader.recognize(packet,lang,parser);
+      // Small, recompressed posters may lose a column of tiny captions.
+      // Re-read them at a different scale. Do not change the primary date,
+      // location or title, or combine disagreeing readings.
+      if(first?.poster&&Math.min(canvas.width,canvas.height)<920){
+        const lines=first.text.split('\n');
+        const extras=rows=>rows.filter(s=>/^\d{1,2}\.\d{1,2} /.test(s));
+        const current=extras(lines);
+        if(current.length<2){
+          let more;
+          try{
+            more=pixels(canvas,false,1200);
+            const alt=QuickReader.recognize(more,lang,parser,true);
+            const rows=alt?.poster?alt.text.split('\n'):[];
+            if(rows[0]===lines[0]&&rows[1]===lines[1]&&current.every(x=>rows.includes(x))){
+              const extra=extras(rows).filter(x=>!lines.includes(x));
+              const text=lines.concat(extra).join('\n');
+              if(extra.length&&parser.build(text).key==='poster')return {...first,text};
+            }
+          }catch{ /* The lower-resolution reading remains available. */ }
+          finally{more?.gray.fill(0)}
+        }
+      }
+      return first;
+    }catch{
+      // Fonts, text decoders and canvas support vary across WebViews.
+      // An unavailable fast path is handled by the full reader.
+    }finally{packet?.gray.fill(0)}
+  }
+  self.Lens=Object.freeze({recognize,cancel,prime,warm,first});
 })();

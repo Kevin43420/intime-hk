@@ -160,13 +160,17 @@
   // A high-confidence date next to a large event heading can be read much
   // more reliably than running page segmentation over photographs and logos.
   // Leave ordinary screenshots and uncertain layouts to normal text OCR.
-  function readPoster(gray,w,h,scan){
+  function readPoster(gray,w,h,scan,quick=false){
     const areas=bands(gray,w,h);
-    const line=(a,gap=0,enhance=false)=>scan(...lineImage(gray,w,h,a,gap,enhance));
+    const line=(a,kind,gap=0,enhance=false)=>{
+      const args=lineImage(gray,w,h,a,gap,enhance||quick);
+      const em=a.h*Math.max(1,Math.min(3,Math.round(48/a.h)));
+      return scan(...args,kind,em);
+    };
     const dates=areas.filter(q=>q.n>=6&&q.n<=14&&q.narrow>=q.n*.70&&q.same>=q.n*.65&&q.w>=q.h*4&&q.w<q.h*14)
       .sort((a,b)=>b.same/b.n-a.same/a.n||b.h-a.h);
     for(const d of dates.slice(0,4)){
-      const row=line(d),m=row.text.replace(/\s/g,'').match(/^[^\d]{0,2}(20\d\d)[.年/-](\d\d?)[.月/-](\d\d?)日?$/);
+      const row=line(d,'date'),m=row.text.replace(/\s/g,'').match(/^[^\d]{0,2}(20\d\d)[.年/-](\d\d?)[.月/-](\d\d?)日?$/);
       if(!m||row.confidence<69)continue;
       const date=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
       const dt=new Date(date+'T00:00:00Z');
@@ -174,8 +178,8 @@
       const headings=areas.filter(q=>q.h>d.h*1.15&&q.n>=4&&q.w>=d.w&&q.b<=d.t+d.h*.2&&d.t-q.b<h*.18)
         .sort((a,b)=>b.b-a.b);
       let title;
-      findTitle: for(const q of headings.slice(0,2))for(const enhance of [true,false]){
-        const candidate=line(q,0,enhance);
+      findTitle: for(const q of headings.slice(0,2))for(const enhance of quick?[true]:[true,false]){
+        const candidate=line(q,'title',0,enhance);
         const s=candidate.text.replace(/[\s.。·，,]+$/u,'').trim();
         if(candidate.confidence<65||!/[\u3400-\u9fff]{2,}(?:[賽赛]|馬拉松|马拉松|健行|徒步|嘉年華|嘉年华|音樂節|音乐节|演唱會|演唱会|展覽|展览)$/.test(s))continue;
         if(/(?:取消|改期|延期|[報报]名|截止)/.test(s)||/\d{4}/.test(s)&&!s.includes(m[1]))continue;
@@ -186,7 +190,7 @@
       const neighbours=areas.filter(q=>q.l>d.r&&Math.abs((q.t+q.b)-(d.t+d.b))<=d.h*.65&&q.h>d.h*.62&&q.h<d.h*1.6&&q.n>=3)
         .sort((a,b)=>a.l-b.l);
       if(neighbours.length){
-        const place=line(neighbours[0]);
+        const place=line(neighbours[0],'place');
         const label=place.text.trim().replace(/^(?:地[點点]|地址)[：: ]*/,'');
         if(place.confidence>=74&&/^[\u3400-\u9fff]{2,18}$/.test(label)&&!/(?:報名|报名|截止|日期|時間|时间|起[跑點点])/.test(label))
           lines.push('地點：'+label);
@@ -196,7 +200,7 @@
         areas.some(p=>p!==q&&p.n>=6&&p.narrow>=3&&Math.abs(p.t-q.t)<q.h*.38&&Math.abs(p.h-q.h)<q.h*.3&&Math.abs(p.w-q.w)<q.w*.38));
       for(const q of captions.slice(0,6)){
         for(const [room,enhance] of [[0,true],[.85,false],[.38,true]]){
-          const item=line(q,room,enhance);
+          const item=line(q,'caption',room,enhance);
           if(/\d\s*(?:km|kg|m)\s*\+?$/i.test(item.text.trim()))break;
           if(item.confidence<61)continue;
           const event=item.text.replace(/\s/g,'').match(/^(\d{1,2})[.月/-](\d{1,2})日?(早上?|上午|中午|下午|晚上?)[^\u3400-\u9fff]{0,3}([\u3400-\u9fff]{1,10}(?:[會会]|活動|活动|演出|表演|聚餐|領物|领物|音樂節|音乐节))$/);
@@ -267,7 +271,7 @@
       try{if(api){api.End();engine.destroy?.(api)}}catch{}
     }
   }
-  if(!worker){self.InTimeRead={boot,read};return}
+  if(!worker){self.InTimeRead={boot,read,readPoster};return}
   self.onmessage=async({data})=>{
     let stage=data.kind==='boot'?'loader':'init';
     try{
