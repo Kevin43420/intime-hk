@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const worker=typeof document==='undefined';
-  const base=new URL('.',worker?self.location.href:document.currentScript.src);
+  const base=new URL('.',worker?self.location.href:document.currentScript?.src||new URL('./lens/',document.baseURI));
   const loaded=new Map();
   function dependency(path){
     if(worker){importScripts(new URL(path,base).href);return}

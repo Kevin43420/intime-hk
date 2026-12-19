@@ -3,8 +3,9 @@ In Time HK · On-device text recognition
 
 The first pass compares strokes with shapes rendered locally using the
 device's installed fonts. It requires no separate language download.
-The web scripts are bundled into lens/app.js. Only the app files and
-public example assets are requested for this path.
+The web scripts are bundled into lens/app.js and embedded in the main
+HTML page alongside the styles and artwork. After loading the page, the
+first pass can operate offline. Some optional example files need a connection.
 
 If the first pass is inconclusive or the user chooses full recognition,
 lens.js and read.js can download the OCR engine and selected language

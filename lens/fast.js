@@ -33,9 +33,9 @@
     return ink?{l:x0,t:y0,r:x1,b:y1,w:x1-x0,h:y1-y0,ink}:null;
   }
   // Resample the ink into a small, centred, contrast-normalised feature.
-  function descriptor(im,box,out,off,marks,k){
+  function descriptor(im,box,out,off,marks,k,buffer){
     const {p,w}=im,{l,t,r,b,w:sw,h:sh}=box;
-    const cells=new Float32Array(stride);
+    const cells=buffer?buffer.fill(0):new Float32Array(stride);
     const sx=D/sw,sy=D/sh;
     for(let y=t;y<b;y++){
       const yy=clip((y-t+.5)*sy-.5,0,D-1.001),i=yy|0,v=yy-i;
@@ -69,14 +69,15 @@
     x=(x&0x33333333)+((x>>>2)&0x33333333);
     return (((x+(x>>>4))&0x0F0F0F0F)*0x01010101)>>>24;
   }
-  function makeAlphabet(ranges){
-    const count=ranges.reduce((a,r)=>a+r.chars.length,0);
-    const vec=new Int16Array(stride*count),marks=new Int32Array(count*2);
-    const wh=new Float32Array(count),sizes=new Float32Array(count);
-    const symbols=[],cell=32,cols=32,chunk=cols*20;
+  function makeAlphabet(ranges,prev=null,reserve=0){
+    const count=ranges.reduce((a,r)=>a+r.chars.length,reserve);
+    const vec=prev?.vec||new Int16Array(stride*count),marks=prev?.marks||new Int32Array(count*2);
+    const wh=prev?.wh||new Float32Array(count),sizes=prev?.sizes||new Float32Array(count);
+    const symbols=prev?.symbols||[],cell=32,cols=32,chunk=cols*20;
     const surface=document.createElement('canvas');surface.width=cell*cols;surface.height=cell*(chunk/cols);
     const c=surface.getContext('2d',{willReadFrequently:true});
-    let ix=0;
+    let ix=symbols.length;
+    const scratch=new Float32Array(stride);
     for(const {chars,face,weight,px=26} of ranges){
       c.font=weight+' '+px+'px '+face;
       c.textAlign='center';c.textBaseline='middle';
@@ -92,7 +93,7 @@
           const x=(i%cols)*cell,y=(i/cols|0)*cell;
           const box=trim(im,x,y,x+cell,y+cell);
           if(!box)continue;
-          descriptor(im,box,vec,ix*stride,marks,ix);
+          descriptor(im,box,vec,ix*stride,marks,ix,scratch);
           symbols.push(chars[base+i]);wh[ix]=box.w/box.h;sizes[ix]=box.h/px;ix++;
         }
       }
@@ -100,7 +101,7 @@
     surface.width=surface.height=1;
     return {symbols,vec,wh,sizes,marks};
   }
-  let letters,characters;
+  let letters,characters,chars,secondary=false,expand=false;
   function getLatin(){
     if(!letters)letters=makeAlphabet([
       {chars:alphabet,face:fonts.latin,weight:400},
@@ -113,7 +114,16 @@
     return letters;
   }
   function getHan(){
-    if(!characters){const chars=hanList();characters=makeAlphabet([{chars,face:fonts.han,weight:500},{chars,face:'"Heiti TC","STHeiti",sans-serif',weight:400,px:27}])}
+    // A clear screenshot generally needs just one family. Reserve capacity
+    // for a second one without drawing it until there is ambiguity.
+    if(!characters){
+      chars=hanList();
+      characters=makeAlphabet([{chars,face:fonts.han,weight:500}],null,chars.length);
+    }
+    if(expand&&!secondary){
+      makeAlphabet([{chars,face:'"Heiti TC","STHeiti",sans-serif',weight:400,px:27}],characters);
+      secondary=true;
+    }
     return characters;
   }
   function match(im,q,kind,em=0,top=1){
@@ -333,6 +343,7 @@
     // Only a calendar-shaped result is allowed to shortcut full recognition.
     // Reject weak digits rather than turning them into a confident deadline.
     if(w<160||h<60)return;
+    expand=colourful||secondary;
     if(colourful&&lang!=='eng'&&self.InTimeRead?.readPoster){
       const result=InTimeRead.readPoster(gray,w,h,(...args)=>{
         const a=posterLine(...args);
@@ -360,6 +371,11 @@
       if(agenda.events.some(a=>/[?]/.test(a.title+a.location)))return;
       return {text,confidence};
     };
+    if(!expand&&lang!=='eng'){
+      const plain=get(lang);
+      if(plain&&plain.confidence>=90&&!/[?|]/.test(plain.text))return plain;
+      expand=true;
+    }
     return get(lang)||lang!=='eng'&&get('eng');
   }
   self.QuickReader=Object.freeze({recognize});
