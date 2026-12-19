@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#f5f8f5">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PVIio4HxMaMA1ypNjXRX80euFnT5IWCBNJosOeREckU='; style-src 'sha256-gCN3Cm7CBXNjU8jRinFkMJ39JKYZjI9B4Zwc7UDegVs='; connect-src 'none'; base-uri 'none'; object-src 'none'; img-src data:; form-action 'none'; frame-src 'none'; worker-src 'none'">
+<title>趕得切 · 本機核對收據</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8f5;color:#0e362f;font:1rem/1.6 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:30rem;margin:auto;padding:max(19px,env(safe-area-inset-top)) clamp(17px,5vw,26px) max(26px,env(safe-area-inset-bottom))}
+header,.brand,.label,footer{display:flex;align-items:center}
+header{justify-content:space-between;gap:12px;color:#48685f;font-size:.94rem}
+.brand{color:#0e352f;gap:9px;font-weight:750;font-size:1.25rem}
+.brand svg{width:34px;height:34px}
+section{text-align:center;margin:clamp(28px,8vh,72px) auto 0}
+#symbol{width:76px;height:76px;margin:auto;color:#06624f;background:#dfefe7;border-radius:50%;display:grid;place-items:center}
+#symbol svg{width:36px;height:36px}
+[data-state=warn] #symbol{color:#97401d;background:#fbe9d9}
+h1{font-size:clamp(1.4rem,6.25vw,1.78rem);line-height:1.34;margin:20px 0 10px;text-wrap:balance}
+p{margin:0;color:#46665e;text-wrap:pretty}
+.card{margin-top:27px;background:white;border:1px solid #d8e5dd;border-radius:19px;padding:1px 17px}
+.line{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:5px 10px;padding:14px 0}
+.line+.line{border-top:1px solid #e5eee9}
+.label{color:#4f6a63;font-size:.94rem}
+b{font-size:1rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#note{margin:17px 4px 0;font-size:.93rem}
+footer{align-items:flex-start;gap:9px;border-top:1px solid #d4e4dd;margin-top:30px;padding-top:17px;font-size:.9rem;color:#47685f}
+footer svg{width:18px;height:18px;margin:3px 0;flex-shrink:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="2" y="2" width="96" height="96" rx="27" fill="#f45736"/><g fill="none" stroke="#fffef5" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M26 35a29 29 0 1 1-1 29M47 23h10M52 37v15l12 8M16 50h19"/></g></svg><span>趕得切</span></div><span>本機核對收據</span></header>
+<section role="status" aria-live="polite">
+<div id="symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="glyph" d="M12 5v7l4 3 M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0"/></svg></div>
+<h1 id="heading">正在核對收據…</h1>
+<p id="result">本機正在比對收據與收件記錄。</p>
+</section>
+<div class="card" id="card" hidden>
+<div class="line"><span class="label">資料截至（香港時間）</span><b id="snapshot"></b></div>
+<div class="line" id="channelRow" hidden><span class="label">首次收件方式</span><b id="channel"></b></div>
+</div>
+<p id="note"></p>
+<footer><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
+<span>比對只在此裝置進行，不會上傳收據、重新交卷或改動答案。</span></footer>
+<noscript>請使用支援 JavaScript 的微信或瀏覽器開啟。</noscript>
+</main>
+<script>
+'use strict';
+(async()=>{
+  const $=id=>document.getElementById(id);
+  const show=(title,detail,note='',state='warn')=>{
+    document.body.dataset.state=state;
+    $('heading').textContent=title;
+    $('result').textContent=detail;
+    $('note').textContent=note;
+    $('glyph').setAttribute('d',state==='ok'?'M4 12l5 5L20 6':'M12 11v6M12 7h.01 M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0')
+  };
+  const invalid=()=>show('未能核實這個連結','請用微信掃描完整的本次核對碼。','一般試用碼可照常使用。這個頁面只用於核對已交的問卷。');
+  if(window.self!==window.top)return invalid();
+  const proof=location.hash.slice(1);
+  if(proof)try{history.replaceState(null,'',location.pathname)}catch{}
+  if(!proof||!/^[A-Za-z0-9_-]{200,1600}$/.test(proof))return invalid();
+  if(!window.isSecureContext||!window.crypto?.subtle||typeof TextEncoder!=='function'){
+    return show('此瀏覽器暫時無法核對','請保留原微信的瀏覽資料。這不代表答卷未送達。')
+  }
+  const from64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+  try{
+    const binary=from64(proof),body=binary.slice(0,-64);
+    if(body[0]!==1||body[1]!==1||body.length<86||(body.length-22)%16!==0)return invalid();
+    const pk=await crypto.subtle.importKey('spki',from64('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdhqjBHCR5zBSlKu68dZQsof7bc4GD7u8fbNNUlc112HQW-MfqtDcqvp-H777mdv9vewCKHwfewFNbEdw8w3GlA'),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    const authenticated=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},pk,binary.slice(-64),body);
+    if(!authenticated)return invalid();
+    const hk=new Date(new DataView(body.buffer).getUint32(2)*1000+28800000).toISOString().slice(0,19).replace('T',' ');
+    $('snapshot').textContent=hk;$('card').hidden=false;
+    const read=(where,key)=>{
+      try{const v=JSON.parse(window[where].getItem(key));if(v&&typeof v.key==='string'&&/^[a-f0-9]{64}$/.test(v.key)&&typeof v.done==='boolean')return v}
+      catch{}return null
+    };
+    const receipt=read('sessionStorage','intime.trial.v1.tab')||read('localStorage','intime.trial.v1');
+    if(!receipt)return show('未找到本機收據','請用當時交卷的手機，在原來的微信中開啟。','換瀏覽器或清除瀏覽資料後可能找不到收據。這個結果無法判定是否已交卷。');
+    const enc=new TextEncoder();
+    const id=await crypto.subtle.digest('SHA-256',enc.encode('intime:1:'+receipt.key));
+    const secret=await crypto.subtle.importKey('raw',id,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const prefix=enc.encode('intime-hk:receipt-check:v1:');
+    const checks=await Promise.all([0,1].map(async mode=>{
+      const input=Uint8Array.from([...prefix,...body.slice(0,22),mode]);
+      const tag=new Uint8Array(await crypto.subtle.sign('HMAC',secret,input)).slice(0,16);
+      for(let pos=22;pos<body.length;pos+=16){
+        if(tag.every((x,i)=>body[pos+i]===x))return true
+      }
+      return false
+    }));
+    if(checks[0]&&checks[1])return invalid();
+    if(!checks[0]&&!checks[1]){
+      return show('這次記錄中未找到相符收據','截至下方時間，這張收據未能匹配有效答卷。',
+        receipt.done?'本機有上次的收件確認。請先保留，不用撤回或重填。其後送達或撤回的答卷不在這次核對範圍內。':
+        '請保留原問卷頁面和本機資料。這次核對不會發送暫存的答案，也無法反映之後的變動。')
+    }
+    $('channel').textContent=checks[0]?'直接送出':'由舊答卷碼匯入';
+    $('channelRow').hidden=false;
+    show('已核實，答卷已計入統計','這張收據與後台一份有效答卷相符。同一份答卷只計一次。','核對依據為上述時間的收件記錄，之後的變動不會在此頁更新。','ok');
+  }catch{show('本次核對未能完成','未能核實資料。請保留原頁面，這不代表問卷未送達。')}
+})();
+</script>
+</body></html>
