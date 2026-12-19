@@ -154,7 +154,7 @@ function privacy(){
 function language(){
  modal('通知主要用哪種語言？',`<p>選擇圖片中的主要語言，可提高日期及地點的辨識準確度。</p><div class="stack">${Object.keys(langs).map(k=>btn('language',(lang===k?ic('check'):'')+langs[k],lang===k?'ghost':'outline',k)).join('')}</div>${source?'<p class="small">選擇後會重新辨識，取代目前修改。</p>':''}`)
 }
-let fastMode=false,rescanPending=false;
+let fastMode=false,rescanPending=false,explicitLanguage=false;
 const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent);
 const pasteTip=appleMobile?'如「相片」能選取文字，可長按通知內容複製，再回來貼上。':'也可在微信長按圖片，選「提取文字」後複製貼上。';
 let decodeStop=null,slowTimer,failedImage=null,lastIssue='';
@@ -383,6 +383,7 @@ async function scan(light=false,full=false){
   clearTimeout(slowTimer);
   if(rescanPending&&(!res.text||!Agenda.build(res.text).events.length))return restoreFast('未讀到更多日程，已保留快速結果。');
   rescanPending=false;fastMode=quick;
+  if(quick&&!explicitLanguage&&res.language==='eng')lang='eng';
   raw=res.text.trim().slice(0,24000);conf=res.confidence;analyze()
  }catch(e){
   if(ticket===session&&e.name!=='AbortError'){
@@ -738,7 +739,7 @@ const actions={
  early:()=>edit(-1,-1,true),
  expand:i=>{const a=events[i];if(expanded.has(a))expanded.delete(a);else expanded.add(a);redraw('[data-do="expand"][data-i="'+i+'"]')},
  alarm:k=>{const [i,n]=k.split('-');events[i].alarm=Number(n);dirty=true;redraw('[data-do="alarm"][data-i="'+k+'"]')},
- example:n=>openPicture(null,Number(n)),language:k=>{if(!(k in langs))return;lang=k;userLang=k;dialog.close();if(source)scan();else home()},
+ example:n=>openPicture(null,Number(n)),language:k=>{if(!(k in langs))return;lang=k;userLang=k;explicitLanguage=true;dialog.close();if(source)scan();else home()},
  analyze:()=>{const value=$('raw').value.trim();if(!value){$('raw').focus();return}dirty=true;raw=value;conf=100;mode='text';failedImage=null;$('cameraFile').value=$('albumFile').value='';if(!source&&!scene&&!sample)sourceName='貼上的通知';analyze()},
  photo:showPhoto,
  crop:cropPicture,manual:()=>edit(),edit:i=>edit(Number(i)),prep:i=>edit(-1,Number(i)),continue:chooseOutput,confirmed:deliver,back:()=>review(),

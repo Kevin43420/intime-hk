@@ -369,14 +369,36 @@
       const agenda=parser.build(text);
       if(!agenda.events.length&&!agenda.completed?.length)return;
       if(agenda.events.some(a=>/[?]/.test(a.title+a.location)))return;
-      return {text,confidence};
+      return {text,confidence,language};
     };
-    if(!expand&&lang!=='eng'){
-      const plain=get(lang);
-      if(plain&&plain.confidence>=90&&!/[?|]/.test(plain.text))return plain;
+    if(lang==='eng')return get(lang);
+    // A CJK reader can still decipher enough English to find a date while
+    // corrupting the event title or venue. Compare the Latin reading for
+    // predominantly alphabetic text, retaining genuine mixed-script lines.
+    const preferLatin=primary=>{
+      if(!primary)return;
+      const s=primary.text;
+      if(/[\u3400-\u9fff]{2}|[年月日時时點点]/.test(s))return;
+      const n=(s.match(/[A-Za-z]/g)||[]).length;
+      if(n<8||n<8*(s.match(/[\u3400-\u9fff]/g)||[]).length)return;
+      const latin=get('eng');
+      if(!latin||latin.confidence<primary.confidence+2)return;
+      // Never discard a date or a pending action from a mixed notice.
+      const events=text=>parser.build(text).events;
+      const other=events(latin.text);
+      if(events(s).every(a=>other.some(b=>a.date===b.date&&(!a.time||a.time===b.time))))return latin;
+    };
+    let primary=get(lang);
+    const english=preferLatin(primary);
+    if(english)return english;
+    if(!expand){
+      if(primary&&primary.confidence>=90&&!/[?|]/.test(primary.text))return primary;
       expand=true;
+      primary=get(lang);
+      const alt=preferLatin(primary);
+      if(alt)return alt;
     }
-    return get(lang)||lang!=='eng'&&get('eng');
+    return primary||get('eng');
   }
   self.QuickReader=Object.freeze({recognize});
 })();
