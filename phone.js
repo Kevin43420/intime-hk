@@ -32,6 +32,8 @@ let screenName='',lang='tra',userLang='tra',timer,session=0,source=null,crop=nul
 let scene='',mode='',group='',notes=[],plan=null,privateVisit=false,dirty=false,returnList=false,expanded=new Set(),inputKind='',sourceText='',noticeTag='',scanningExample=false;
 let completed=[],missing='',stepsFor=()=>[],receiptSample=false;
 const icon=(k,s=20,w=1.9)=>`<svg width="${s}" height="${s}" style="width:${s}px;height:${s}px" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${UIIcons[k]||''}</svg>`;
+const trialButton=document.querySelector('.trialHeader');
+if(trialButton){if(location.protocol==='file:')trialButton.remove();else trialButton.innerHTML=icon('MessageSquareText',16)+'試用回饋'}
 document.querySelector('.guide').innerHTML=icon('CircleHelp',18)+'使用說明';
 function modal(title,body){
  if(dialog.open)dialog.close();dialog.innerHTML=`<div class="heading"><h2 id="mTitle" tabindex="-1">${esc(title)}</h2><button aria-label="關閉" data-do="close">${ic('close')}</button></div>${body}`;
@@ -69,6 +71,7 @@ function home(){
  ${receiptLink()}
  <div class="list">${Scenarios.list.slice(0,3).map(topic).join('')}${btn('catalog','查看全部 8 個情境'+icon('ChevronRight',18),'all')}</div></section>
  ${wxWeb?'<div class="wxGuide">'+btn('wxHelp',icon('CircleHelp',17)+'微信內選相或儲存有困難？','wxLink')+'</div>':''}
+ ${TrialFeedback.entry()}
  <div class="support">${btn('help',icon('MessageSquareText',18)+'如何從群組加到日曆？'+icon('ChevronRight',18),'faq')}</div>
  <footer>${btn('legacy','試掃中英文截圖','subtle')}${btn('privacy',icon('ShieldCheck',16)+'辨識與私隱','subtle')}</footer>`)
 }
@@ -149,7 +152,7 @@ function useInstead(){
 }
 
 function privacy(){
- modal('圖片與日程由你掌握',`<p>只讀取你這次選取的圖片或貼上的文字。網站不會登入微信或 WhatsApp，也不會上傳原圖或辨識結果。快速辨識使用手機字體，不用另下載字庫。若讀不清，完整辨識會下載相應工具和字庫，手機可快取以供下次使用。圖片和辨識文字不會寫入該快取。</p><p>「重新開始」會清除本頁的圖片及日程。選用 Google 日曆會把該項的標題、時間、地點及你填寫的備註送交 Google。分享和下載的檔案也含日程資料，請自行保管。</p><p>日曆未授權此頁讀取儲存結果。請在手機日曆內確認，避免重複加入。</p><p class="small">完整辨識使用 <a href="./lens/NOTICE.txt" target="_blank" rel="noopener">Tesseract OCR 及其語言資料</a>。<a href="./lens/apache-2.0.txt" target="_blank" rel="noopener">Apache 2.0</a> · <a href="./lens/zlib-license.txt" target="_blank" rel="noopener">解壓縮程式授權</a> · <a href="./lucide.txt" target="_blank" rel="noopener">Lucide 圖示</a></p>${btn('close','知道了','solid wide')}`)
+ modal('圖片與日程由你掌握',`<p>只讀取你這次選取的圖片或貼上的文字。網站不會登入微信或 WhatsApp，也不會上傳原圖或辨識結果。快速辨識使用手機字體，不用另下載字庫。若讀不清，完整辨識會下載相應工具和字庫，手機可快取以供下次使用。圖片和辨識文字不會寫入該快取。</p><p>「重新開始」會清除本頁的圖片及日程。選用 Google 日曆會把該項的標題、時間、地點及你填寫的備註送交 Google。分享和下載的檔案也含日程資料，請自行保管。</p><p>日曆未授權此頁讀取儲存結果。請在手機日曆內確認，避免重複加入。</p><p>「試用回饋」屬自願填寫。只在送出或撤回時連接問卷服務，傳送隨機收據編號及所選答案或撤回要求。後台記錄提交日期與選項，彙總結果用於產品改善及參賽研究。問卷不會傳送相片、日程或通知文字。要撤回答卷，請在同一瀏覽器開啟「試用回饋」。清除瀏覽器資料會遺失收據。</p><p class="small">完整辨識使用 <a href="./lens/NOTICE.txt" target="_blank" rel="noopener">Tesseract OCR 及其語言資料</a>。<a href="./lens/apache-2.0.txt" target="_blank" rel="noopener">Apache 2.0</a> · <a href="./lens/zlib-license.txt" target="_blank" rel="noopener">解壓縮程式授權</a> · <a href="./lucide.txt" target="_blank" rel="noopener">Lucide 圖示</a></p>${btn('close','知道了','solid wide')}`)
 }
 function language(){
  modal('通知主要用哪種語言？',`<p>選擇圖片中的主要語言，可提高日期及地點的辨識準確度。</p><div class="stack">${Object.keys(langs).map(k=>btn('language',(lang===k?ic('check'):'')+langs[k],lang===k?'ghost':'outline',k)).join('')}</div>${source?'<p class="small">選擇後會重新辨識，取代目前修改。</p>':''}`)
@@ -249,7 +252,7 @@ function errorPage(message,issue='empty'){
  ${btn('paste',icon('ClipboardPaste',18)+'貼上通知文字',issue==='unsupported'?'solid wide':'ghost wide')}
  </div><p class="scanTip">${esc(pasteTip)}</p>
  <div class="inline">${btn('manual',ic('plus')+'自行填寫日程')}
- ${wxWeb?btn('wxHelp',appleMobile?'在 Safari 開啟的方法':'如何在瀏覽器開啟？'):''}</div></div>`)
+ ${wxWeb?btn('wxHelp',appleMobile?'在 Safari 開啟的方法':'如何在瀏覽器開啟？'):''}</div>${TrialFeedback.entry('plain')}</div>`)
 }
 function pausePaste(){
  if(rescanPending){restoreFast();paste();return}
@@ -637,7 +640,7 @@ function review(stay=false){
  ${scene==='client'&&!events.some(a=>a.slotGroup)&&!dirty?btn('alternate',icon('RefreshCw',15)+'試試客戶提供兩個時段','variantLink',scene):''}
  ${[...notes,group==='contest'&&!plan?'':info].filter(Boolean).map(t=>`<div class="bar">${icon('Info',16)}<span>${esc(t)}</span></div>`).join('')}
  <div class="dock">${completed.length&&!events.length&&!missing?btn('home',icon('ArrowRight',18)+'處理下一則通知','add'):`<button type="button" data-do="continue" class="add" ${picked().length?'':'disabled'}>${icon('CalendarPlus',21)}<span aria-live="polite">${picked().length?'加入日曆 · '+picked().length+' 項':'請先勾選日程'}</span></button>
- <p>${group==='tickets'?'請在手機日曆核對提醒時間。':'請在手機日曆確認儲存。'}</p>`}</div></div>`,stay)
+ <div class="trialFoot"><p>${group==='tickets'?'請在手機日曆核對提醒時間。':'請在手機日曆確認儲存。'}</p>${TrialFeedback.entry('dock')}</div>`}${completed.length&&!events.length&&!missing?TrialFeedback.entry('plain'):''}</div></div>`,stay)
 }
 function redraw(target){
  const y=window.scrollY;review(true);window.scrollTo(0,y);
@@ -713,6 +716,7 @@ function deliver(){
  <p class="box">已選 ${list.length} 項。最後一步要在日曆內儲存，請勿重複加入。</p>
  <div id="handoff" role="status"></div>
  ${ics}
+ ${TrialFeedback.entry()}
  ${wxWeb?'<section class="panel wxPanel"><h3>微信內無法下載？</h3><p class="box">可複製所選日程，或在手機瀏覽器重新選圖並下載。只想試用可在這裏完成，毋須登入下方的日曆服務。</p><div class="stack">'+btn('wxCards','查看及複製日程','outline wide')+btn('wxHelp','用手機瀏覽器開啟','wxLink wide')+'</div></section>':''}
  ${google+(ios?apple:'<details><summary>iPhone 捷徑使用說明</summary>'+apple+'</details>')}
  ${btn('home','重新開始','outline wide')}<p class="footnote">本頁不會讀取日曆或確認儲存結果。</p></div>`)
@@ -731,6 +735,7 @@ async function shareCal(){
 }
 
 const actions={
+ feedback:TrialFeedback.open,
  home:askHome,reset:home,cancel:()=>rescanPending?restoreFast():home,deepScan,readFull:()=>{rescanPending=true;scan(false,true)},help,privacy,close:()=>dialog.close(),lang:language,paste,
  camera:()=>pickImage('cameraFile'),album:()=>pickImage('albumFile'),retryScan,scanPaste:pausePaste,
  receipt:receiptDemo,complete:i=>complete(Number(i)),undoDone:i=>undoDone(Number(i)),step:chooseStep,missing:()=>edit(-1,-1,false,null,true),
@@ -756,6 +761,6 @@ for(const id of ['cameraFile','albumFile']){
  $(id).onchange=e=>{const f=e.target.files?.[0];if(f)openPicture(f,-1,id==='cameraFile');else window.Lens?.cancel()};
  $(id).oncancel=()=>{if(screenName!=='busy')window.Lens?.cancel()}
 }
-document.addEventListener('paste',e=>{if(screenName!=='home'||dialog.open)return;const image=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(image){e.preventDefault();openPicture(image)}});
+document.addEventListener('paste',e=>{if(screenName!=='home'||dialog.open||TrialFeedback.active())return;const image=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(image){e.preventDefault();openPicture(image)}});
 if(location.hash==='#receipt')receiptDemo();else home();
 // Use the installed fonts first. Request full OCR assets only when needed.
