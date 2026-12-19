@@ -98,3 +98,10 @@
  .tfPanel[data-step="3"] .tfBody fieldset{margin-top:9px}
  .tfPanel[data-step="3"] .tfFoot{padding-top:8px}
 }
+.tfFoot .tfPair{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.tfFoot .tfPair .tfLink{margin:3px 0 -6px;min-height:44px;font-size:.95rem;color:var(--act)}
+.tfFoot .tfPair .tfLink:disabled{color:var(--muted)}
+.tfRecovery .tfLinkStatus{margin:16px auto 6px;background:var(--soft);border-radius:14px;color:var(--pine);padding:12px 15px;line-height:1.55;text-align:left}
+.tfRecovery .tfWait{padding:2px 1px 5px;text-align:left;color:var(--muted);font-size:.9rem;background:transparent}
+@media(max-height:760px){.tfRecovery{padding-top:4px}.tfRecovery .tfSymbol{height:54px;width:54px;margin-bottom:10px}.tfRecovery .tfSymbol svg{height:31px;width:31px}.tfRecovery p{margin:8px auto}}
+

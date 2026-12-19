@@ -104,16 +104,16 @@ const TrialFeedback = (() => {
     const revoking=pendingRemoval(),auto=retryable();
     const title=revoking?'等待確認撤回':auto?(saved||tabOnly?'已暫存，等待送出':'等待送出'):'請確認送出問卷';
     const text=revoking?'這份問卷已停止送出，尚未確認從後台撤回。':
-      auto?'收件服務暫時未連上。收到確認後才算交卷。':'上次的 10 題答案已保留。按下「送出匿名問卷」即可直接提交。';
-    const when=saved?'本頁會自動重試，可切換 Wi-Fi 或流動數據。若已關閉，請於 7 天內用同一瀏覽器再打開。':
-      tabOnly?'請保留這個分頁。網絡恢復後會自動重試，關閉分頁後可能無法找回。':
-      '瀏覽器無法保存，請保留此頁。網絡恢復後會自動重試。';
-    const hint=auto?when:revoking?'自動重試已到期，請點「重新撤回」。':'';
+      auto?'尚未收到確認，暫時不用重新填寫。':'上次的 10 題答案已保留。按下「送出匿名問卷」即可直接提交。';
+    const hint=auto?firstHint():revoking?'自動重試已到期，請點「重新撤回」。':'';
+    const status=auto?'<p class="tfLinkStatus" data-net-hint role="status">正在檢查收件連線…</p>':'';
     const summary=revoking?'':'<details class="tfCheck"><summary>核對 10 題答案</summary><ol>'+questions.map((q,i)=>'<li><span>'+q.title+'</span><b>'+q.options[receipt.answers[i]]+'</b></li>').join('')+'</ol></details>';
     const body='<section class="tfRecovery"><div class="tfSymbol">'+icon('RefreshCw',32)+'</div><h2 id="trialTitle" tabindex="-1">'+title+'</h2><p>'+text+'</p>'+
-      (hint?'<p class="tfWait">'+hint+'</p>':'')+summary+
+      status+(hint?'<p class="tfWait">'+hint+'</p>':'')+summary+
       (!revoking?button('confirm',auto?'停止送出或撤回':'清除此答卷','tfLink'):'')+'</section>';
-    const actions=auto?button('close','返回趕得切','tfMain')+button('retry',inFlight?'正在重試…':'立即重試','tfLink'):
+    const actions=auto?(saved?button('page',revoking?'在新頁撤回':'在新頁送出','tfMain')+
+      '<div class="tfPair">'+button('retry','立即重試','tfLink')+button('close','返回趕得切','tfLink')+'</div>':
+      button('retry','立即重試','tfMain')+button('close','返回趕得切','tfLink')):
       button('retry',revoking?'重新撤回':'送出匿名問卷','tfMain')+button('close','返回趕得切','tfLink');
     return [body,actions];
   }
@@ -129,7 +129,7 @@ const TrialFeedback = (() => {
   function open(checkOnly=false){
     if(!el.hidden)return;
     testing=checkOnly===true;
-    if(!inFlight&&!testing){load();error='';pendingScreen()}
+    if(!inFlight&&!testing){load();error='';pendingScreen();if(returned)phase=returned;if(returnedError)error=returnedError;returned=returnedError=''}
     demoLink=screenName==='home';
     origin=document.activeElement;oldY=window.scrollY;
     locked=Array.from(document.querySelectorAll('body>header,body>main')).map(node=>[node,node.getAttribute('aria-hidden'),node.hasAttribute('inert')]);
@@ -156,6 +156,7 @@ const TrialFeedback = (() => {
     const before=revision;
     load();updateButtons();
     if(before===revision||testing)return;
+    pageLock=false;
     cancelPending?.();
     if(!el.hidden){
       if(receipt?.done||pendingRemoval()||!receipt)resetForm();
@@ -191,8 +192,13 @@ const TrialFeedback = (() => {
         heading=running?'正在測試問卷連線…':ready?'可以直接提交':'暫時未能連上收件服務';
         copy=running?'正在檢查這部手機能否收到回覆，不會提交答卷。':
           ready?'收件服務已回覆。這次只測試連線，沒有增加問卷份數。':'可切換 Wi-Fi 或流動數據再試。已按送出的答卷會在原瀏覽器等候重試。';
+        if(!running&&!ready)copy='<span data-net-hint>正在核對收件服務…</span>';
         actions=running?button('close','返回趕得切','tfLink'):
           (ready?'':button('test','再測一次','tfMain'))+button('survey','前往問卷',ready?'tfMain':'tfLink')
+      }else if(phase==='unverified'){
+        symbol=ic('info');heading='請返回原問卷頁面';
+        copy='這個分頁沒有相符的收據，無法核對提交結果。請在原來的微信頁面查看，暫時不用重填。';
+        actions=button('close','返回趕得切','tfMain')
       }else if(phase==='thanks'){
         heading='已收到你的回饋';
         copy='謝謝你試用「趕得切」。這份問卷已計入統計。'+(saved?'如需撤回，可在同一瀏覽器重新開啟問卷。':'瀏覽器未能長期保存收據。要撤回答卷，請在離開本頁前操作。');
@@ -222,6 +228,7 @@ const TrialFeedback = (() => {
     }
     el.innerHTML='<div class="tfPanel" data-step="'+(phase?'result':step)+'"><div class="tfTop"><div class="tfBar"><strong>'+icon('MessageSquareText',19)+'試用回饋</strong>'+count+closeBtn+'</div>'+progress+'</div><div class="tfBody">'+body+'</div><div class="tfFoot">'+notice+actions+'</div></div>';
     paintRetry();
+    if(get('[data-net-hint]'))inspectLink(testing);
     get('.tfBody').scrollTop=scroll?oldScroll:0;
     if(inFlight)el.querySelectorAll('input').forEach(node=>node.disabled=true);
     if(!scroll)get('#trialTitle').focus({preventScroll:true});
@@ -351,6 +358,113 @@ const TrialFeedback = (() => {
     })
   }
   let silent=false,cancelPending=null,testing=location.hash==='#delivery-test',testId=0;
+  // Open a real browser document only on a deliberate tap. A bound one-time
+  // attempt identifies the redirect; choice values and the key are POST-only.
+  let returned='',returnedError='',pageLock=false;
+  function standalone(){
+    if(pageLock||!saved||!retryable()||testing)return;
+    const stamp=revision;
+    load();
+    if(stamp!==revision||!saved||!retryable()){pendingScreen();render();schedule();return}
+    cancelPending?.();clearTimeout(retryTimer);
+    const op=pendingRemoval()?'withdraw':'answer';
+    const packet={version:survey.version,op,key:receipt.key};
+    if(op==='answer')packet.answers=receipt.answers;
+    const attempt=randomKey().slice(0,32);
+    const pass={attempt,op,expires:Date.now()+10*60000};
+    store({...receipt,pass});
+    if(!saved){render();schedule();return}
+    const form=document.createElement('form');
+    form.action=target.replace('/api/respond','/api/submit');
+    form.method='post';form.target='_blank';form.rel='noopener';form.hidden=true;
+    for(const [name,value] of [['view','page'],['attempt',attempt],['packet',JSON.stringify(packet)]]){
+      const field=document.createElement('input');
+      field.type='hidden';field.name=name;field.value=value;form.appendChild(field)
+    }
+    document.body.appendChild(form);
+    const meta=document.querySelector('meta[name="referrer"]'),prior=meta?.content;
+    try{
+      // Safari sends Origin: null for a non-CORS form under no-referrer.
+      // Apply origin only to this one navigation to our fixed receiver.
+      if(meta)meta.content='origin';
+      pageLock=attempt;form.submit();
+      const option=get('[data-feedback="page"]');if(option)option.disabled=true;
+      setHint('正在等候收件頁回覆。如新頁未能開啟，請留在這裏，切換網絡後會自動重試。')
+    }catch{setHint('未能開啟新頁。請留在這裏，切換網絡後會自動重試。')}
+    finally{
+      if(meta)meta.content=prior;
+      form.remove();
+      setTimeout(()=>{if(pageLock!==attempt)return;pageLock=false;const option=get('[data-feedback="page"]');if(option)option.disabled=false},3500);
+      schedule(12000)
+    }
+  }
+  function takeReturn(){
+    const match=/^#delivery\.([a-f0-9]{32})\.([a-z]+)$/.exec(location.hash);
+    if(!match)return;
+    try{history.replaceState(null,'',location.pathname+location.search+'#feedback')}catch{}
+    const pass=receipt?.pass,code=match[2],op=pendingRemoval()?'withdraw':'answer';
+    if(receipt?.done)return;
+    // Never infer success from a page load or from an unrelated URL.
+    if(!retryable()||pass?.attempt!==match[1]||pass.op!==op||!Number.isFinite(pass.expires)||pass.expires<=Date.now()){
+      if(!retryable())returned='unverified';
+      return
+    }
+    if(!Object.hasOwnProperty.call(codes[op],code)){
+      returnedError='收件頁仍未確認，請稍後再試。';return
+    }
+    if(code==='withdrawn'||code==='revoked'){
+      store(null);resetForm();returned='removed'
+    }else{
+      store({key:receipt.key,done:true});resetForm();returned='thanks';
+      if(code==='existing')returnedError='已保留先前的選項，同一份答卷只計一次。'
+    }
+  }
+  let diagRun=0,lastCheck=0,lastResult='',lastKey='';
+  const firstHint=()=>saved?'本頁會自動重試。若已關閉，請於 7 天內用同一瀏覽器再打開，無需重填。':
+    tabOnly?'請保留這個分頁。網絡恢復後會自動重試，關閉分頁後可能無法找回。':
+    '瀏覽器無法保存，請保留此頁。網絡恢復後會自動重試。';
+  function setHint(message){
+    const line=get('[data-net-hint]');
+    if(line)line.textContent=message
+  }
+  async function inspectLink(forTest=false){
+    if(!forTest&&(!retryable()||el.hidden||pageLock||phase==='confirm'))return;
+    if(!forTest&&lastKey===receipt.key&&Date.now()-lastCheck<25000){
+      if(lastResult)setHint(lastResult);return
+    }
+    const run=++diagRun,stamp=revision;
+    if(!forTest){lastKey=receipt.key;lastCheck=Date.now();lastResult=''}
+    // No answer, receipt, image or identifier is attached to either read.
+    async function getStatus(url,local){
+      const ctrl=typeof AbortController==='function'?new AbortController():null;
+      let clock;
+      try{
+        const late=new Promise(resolve=>{clock=setTimeout(()=>{ctrl?.abort();resolve('timeout')},5500)});
+        const request=fetch(url,{method:'GET',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
+          redirect:'error',signal:ctrl?.signal,mode:local?'same-origin':'cors'}).then(async r=>{
+          if(local)return r.ok&&(await r.text()).includes('name="intime-receipt"')?'ready':'unexpected';
+          const data=await r.json().catch(()=>null);
+          if(r.ok&&data?.version===survey.version&&data.code==='ready')return 'ready';
+          if(data?.code==='unavailable')return 'busy';
+          return 'unexpected'
+        });
+        return await Promise.race([request,late])
+      }catch{return 'offline'}finally{clearTimeout(clock)}
+    }
+    const [site,service]=await Promise.all([getStatus('./receipt.html',true),getStatus(target,false)]);
+    if(run!==diagRun||el.hidden||pageLock||stamp!==revision||forTest!==testing)return;
+    let result;
+    if(service==='ready')result=forTest?'可以連到收件頁，但提交測試未成功。':'收件服務在線，但未收到提交確認。'+(saved?'可點下方按鈕，在新頁繼續。':'請保留此頁，稍後會自動重試。');
+    else if(service==='busy')result='收件服務暫時繁忙，請稍後再試。';
+    else if(service==='unexpected')result='收件頁沒有傳回有效回覆，請切換網絡再試。';
+    else if(site==='ready')result='可連上趕得切，但未能連上收件服務。請切換 Wi-Fi 或流動數據再試。';
+    else result='暫時無法確認網絡連線。請檢查網絡，然後再試。';
+    if(!forTest){
+      if(!retryable()||phase==='confirm')return;
+      lastResult=result;
+    }
+    setHint(result)
+  }
   function probe(){
     phase='testing';error='';render();
     const id=++testId;
@@ -385,7 +499,9 @@ const TrialFeedback = (() => {
     if(before!==revision&&!el.hidden){pendingScreen();render()}
     if(retryable())schedule(250)
   }
-  window.addEventListener('online',resume);
+  function reconnected(){lastCheck=0;resume()}
+  window.addEventListener('online',reconnected);
+  navigator.connection?.addEventListener?.('change',reconnected);
   window.addEventListener('pageshow',resume);
   document.addEventListener('visibilitychange',resume);
   async function transmit(op,background=false){
@@ -404,6 +520,7 @@ const TrialFeedback = (() => {
       try{key=randomKey()}catch{error='目前無法建立匿名收據。請用手機瀏覽器開啟。';render(true);return}
     }
     clearTimeout(retryTimer);
+    if(removing&&!pendingRemoval())pageLock=false;
     if(!background&&!retryable()){
       // Persist the user's intent before any I/O. A queued removal replaces
       // the answers immediately, even if the device is offline.
@@ -447,7 +564,8 @@ const TrialFeedback = (() => {
       inFlight=silent=false;
       if(changed)pendingScreen();
       if(confirmed||changed||!background)render();else paintRetry();
-      if(confirmed)attempts=0;
+      if(confirmed){attempts=0;lastResult='';lastKey=''}
+      else if(background&&!changed)inspectLink();
       schedule()
     }
   }
@@ -462,11 +580,12 @@ const TrialFeedback = (() => {
       try{history.replaceState(history.state,'','#feedback')}catch{}
       load();pendingScreen();render();schedule(50);return
     }
+    if(action==='page'){standalone();return}
     if(action==='confirm'&&silent){cancelPending?.()}
     if(inFlight)return;
     if(action==='demo'&&screenName==='home'){close();trial('tickets');return}
     if(action==='next'){advance();return}
-    if(action==='retry'){transmit(pendingRemoval()?'withdraw':'answer');return}
+    if(action==='retry'){lastCheck=0;transmit(pendingRemoval()?'withdraw':'answer');return}
     if(action==='withdraw'){transmit('withdraw');return}
     if(action==='back'&&step>0){step--;saveDraft()}
     if(action==='confirm'){clearTimeout(retryTimer);phase='confirm'}
@@ -481,6 +600,6 @@ const TrialFeedback = (() => {
     if(e.shiftKey&&document.activeElement===controls[0]){e.preventDefault();controls[controls.length-1]?.focus()}
     else if(!e.shiftKey&&document.activeElement===controls[controls.length-1]){e.preventDefault();controls[0].focus()}
   });
-  if(!testing){load();schedule(500)}
+  if(!testing){load();takeReturn();schedule(500)}
   return {entry,open,check:()=>open(true),updateButtons,active:()=>!el.hidden};
 })();
