@@ -40,7 +40,7 @@ function modal(title,body){
  dialog.showModal();dialog.scrollTop=0;$('mTitle').focus({preventScroll:true})
 }
 function toast(text){$('toast').textContent=text;$('toast').className='open';clearTimeout(timer);timer=setTimeout(()=>$('toast').className='',2800)}
-function page(name,html,noScroll=false){screenName=name;document.body.dataset.view=name;main.innerHTML=html;if(!noScroll){window.scrollTo(0,0);const first=main.querySelector('h1');if(first){first.tabIndex=-1;first.focus({preventScroll:true})}}}
+function page(name,html,noScroll=false){screenName=name;document.body.dataset.view=name;main.innerHTML=html;TrialFeedback.updateButtons();if(!noScroll){window.scrollTo(0,0);const first=main.querySelector('h1');if(first){first.tabIndex=-1;first.focus({preventScroll:true})}}}
 function clearData(keepInput=false){
  clearTimeout(timer);$('toast').className='';$('toast').textContent='';
  completed=[];missing='';stepsFor=()=>[];receiptSample=false;
@@ -152,7 +152,7 @@ function useInstead(){
 }
 
 function privacy(){
- modal('圖片與日程由你掌握',`<p>只讀取你這次選取的圖片或貼上的文字。網站不會登入微信或 WhatsApp，也不會上傳原圖或辨識結果。快速辨識使用手機字體，不用另下載字庫。若讀不清，完整辨識會下載相應工具和字庫，手機可快取以供下次使用。圖片和辨識文字不會寫入該快取。</p><p>「重新開始」會清除本頁的圖片及日程。選用 Google 日曆會把該項的標題、時間、地點及你填寫的備註送交 Google。分享和下載的檔案也含日程資料，請自行保管。</p><p>日曆未授權此頁讀取儲存結果。請在手機日曆內確認，避免重複加入。</p><p>「試用回饋」屬自願填寫。只在送出或撤回時連接問卷服務，傳送隨機收據編號及所選答案或撤回要求。後台記錄提交日期與選項，彙總結果用於產品改善及參賽研究。問卷不會傳送相片、日程或通知文字。要撤回答卷，請在同一瀏覽器開啟「試用回饋」。清除瀏覽器資料會遺失收據。</p><p class="small">完整辨識使用 <a href="./lens/NOTICE.txt" target="_blank" rel="noopener">Tesseract OCR 及其語言資料</a>。<a href="./lens/apache-2.0.txt" target="_blank" rel="noopener">Apache 2.0</a> · <a href="./lens/zlib-license.txt" target="_blank" rel="noopener">解壓縮程式授權</a> · <a href="./lucide.txt" target="_blank" rel="noopener">Lucide 圖示</a></p>${btn('close','知道了','solid wide')}`)
+ modal('圖片與日程由你掌握',`<p>只讀取你這次選取的圖片或貼上的文字。網站不會登入微信或 WhatsApp，也不會上傳原圖或辨識結果。快速辨識使用手機字體，不用另下載字庫。若讀不清，完整辨識會下載相應工具和字庫，手機可快取以供下次使用。圖片和辨識文字不會寫入該快取。</p><p>「重新開始」會清除本頁的圖片及日程。選用 Google 日曆會把該項的標題、時間、地點及你填寫的備註送交 Google。分享和下載的檔案也含日程資料，請自行保管。</p><p>日曆未授權此頁讀取儲存結果。請在手機日曆內確認，避免重複加入。</p><p>「試用回饋」自願填寫，草稿留在這個分頁。送出或取得答卷碼後，待交答案在本機保留 7 天，逾期再次開啟時清除。問卷只傳送選項、日期與隨機收據識別資料，不傳送相片、日程或通知文字。彙總結果用於產品改善及參賽研究。可私訊答卷碼給邀請人，對方會看見你的聊天身份。用原瀏覽器的收據可撤回，撤回後保留短期停用記錄以防舊碼重交。清除瀏覽器資料會遺失收據。</p><p class="small">完整辨識使用 <a href="./lens/NOTICE.txt" target="_blank" rel="noopener">Tesseract OCR 及其語言資料</a>。<a href="./lens/apache-2.0.txt" target="_blank" rel="noopener">Apache 2.0</a> · <a href="./lens/zlib-license.txt" target="_blank" rel="noopener">解壓縮程式授權</a> · <a href="./lucide.txt" target="_blank" rel="noopener">Lucide 圖示</a></p>${btn('close','知道了','solid wide')}`)
 }
 function language(){
  modal('通知主要用哪種語言？',`<p>選擇圖片中的主要語言，可提高日期及地點的辨識準確度。</p><div class="stack">${Object.keys(langs).map(k=>btn('language',(lang===k?ic('check'):'')+langs[k],lang===k?'ghost':'outline',k)).join('')}</div>${source?'<p class="small">選擇後會重新辨識，取代目前修改。</p>':''}`)
@@ -763,4 +763,5 @@ for(const id of ['cameraFile','albumFile']){
 }
 document.addEventListener('paste',e=>{if(screenName!=='home'||dialog.open||TrialFeedback.active())return;const image=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(image){e.preventDefault();openPicture(image)}});
 if(location.hash==='#receipt')receiptDemo();else home();
+if(location.hash==='#feedback'&&location.protocol!=='file:')TrialFeedback.open();
 // Use the installed fonts first. Request full OCR assets only when needed.
