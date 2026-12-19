@@ -60,7 +60,7 @@ function category(text){
  if(clinic.test(text))return 'clinic';
  if(workQuote.test(text)||workMeeting.test(text)&&(/客[戶户]|client/i.test(text)||moved.test(text)))return 'client';
  if(bill.test(text)&&!contest.test(text)&&!register.test(text))return 'bill';
- if(contest.test(text)||register.test(text)&&delivery.test(text))return 'contest';
+ if(contest.test(text)||/馬拉松|马拉松|越野[跑賽赛]|路跑[賽赛]|\bmarathon\b/i.test(text)||register.test(text)&&delivery.test(text))return 'contest';
  if(/回[條条執执]|[家校]長通告|家[長长]群|校外考察/.test(text))return 'family';
  if(friends.test(text))return 'friends';
  return '';
@@ -102,6 +102,27 @@ function roleOf(key,s){
 }
 
 
+// Narrow screenshots can break a year or a rescheduling phrase at the edge.
+// Rejoin only structured dates, clock units and explicit move cues. Ordinary
+// line breaks still delimit unrelated notices and contact details.
+function restoreCalendarLines(input){
+ if(!/[\r\n]/.test(input)||input.length>24000)return input;
+ const full=/(^|[^\d])2\s{0,4}0\s{0,4}\d\s{0,4}\d\s{0,4}(?:年\s{0,4}\d(?:\s{0,4}\d)?\s{0,4}月\s{0,4}\d(?:\s{0,4}\d)?\s{0,4}[日号號]|[./-]\s{0,4}\d(?:\s{0,4}\d)?\s{0,4}[./-]\s{0,4}(?:0[ \t]*\n[ \t]*[1-9](?![.:：/時时點点])|[1-3][ \t]*\n[ \t]*\d(?=[日号號]|[ \t]*(?:[上下]午|早上|晚上|\d{1,2}[:：]\d\d))|\d{1,2})(?!\d))/g;
+ return input.replace(/\r\n?/g,'\n')
+   .replace(full,(m,prefix)=>prefix+m.slice(prefix.length).replace(/[ \t]*\n[ \t]*/g,''))
+   .replace(/(改|延|調整|调整)[ \t]*\n[ \t]*(?=[至到為为成][：: ]*(?:\d|[上下]午|早上|晚上))/g,'$1')
+   .replace(/((?:改[至到為为成]|延至|調整至|调整至|moved to|rescheduled to)[：: ]*)\n[ \t]*(?=(?:20\d\d[年./-]|\d{1,2}月|\d{1,2}[:時时點点]|[上下]午|早上|晚上))/gi,'$1')
+   .replace(/((?:改[至到為为成]|延至|調整至|调整至|moved to|rescheduled to)[：: ]*20\d\d[年./-]\d{1,2}[月./-]\d{1,2}[日号號]?)[ \t]*\n[ \t]*(?=\d{1,2}[:：]\d\d)/gi,'$1 ')
+   .replace(/(\d[日号號])[ \t]*\n[ \t]*(?=(?:[上下]午|早上|晚上)?\d{1,2}[時时點点]|(?:[上下]午|早上|晚上)\d{1,2}[:：]\d\d)/g,'$1')
+   .replace(/([上下]午|早上|晚上)[ \t]*\n[ \t]*(?=\d{1,2}[:：時时點点])/g,'$1')
+   .replace(/([上下])[ \t]*\n[ \t]*午(?=\s*\d{1,2}[:：時时點点])/g,'$1午')
+   .replace(/((?:[上下]午|早上|晚上|[日号號]|[至到])\d{1,2})[ \t]*\n[ \t]*(?=[時时點点]|[:：]\d\d)/g,'$1')
+   .replace(/(\d{1,2}[時时點点]\d?)[ \t]*\n[ \t]*(?=\d{1,2}分)/g,'$1')
+   .replace(/(\d{1,2})[ \t]*\n[ \t]*(?=[:：]\d\d)/g,'$1')
+   .replace(/((?:[日号號]|[上下]午|早上|晚上|\d[./-]\d{1,2} )\d)[ \t]*\n[ \t]*(?=\d[時时點点:：])/g,'$1')
+   .replace(/(\d{1,2}[:：]\d?)[ \t]*\n[ \t]*(?=\d{1,2}(?!\d))/g,'$1');
+}
+
 function cleanText(raw){
  return String(raw||'').slice(0,24000).split(/\r?\n/).map(s=>s.slice(0,1500))
   .filter(s=>!T.command.test(T.clean(s)))
@@ -138,6 +159,8 @@ function rowsFor(text,key){
  return rows
 }
 function specialize(text,key,today){
+ // A venue change alone does not change the day or the clock.
+ if(key==='client')text=text.replace(/(地[點点]|地址|[場场]地|[會会][議议]室)\s*(?:更?改[至到為为]|調整至|调整至)\s*/g,'$1:');
  const rows=rowsFor(text,key),known=[],warnings=[],list=[],info=[];
  let current,previousRole='',previousPart='',before,skip=false;
  rows.forEach(({d},row)=>{if(d){d.row=row;if(d.year&&T.valid(`${d.year}-${pad(d.month)}-${pad(d.day)}`))known.push(d)}});
@@ -145,8 +168,22 @@ function specialize(text,key,today){
  for(let j=0;j<rows.length&&list.length<24;j++){
    const {s,raw,d}=rows[j],next=rows[j+1];
    if(!s)continue;
-   if(T.relative.test(s)&&!d){note('相對日期須核對原訊息發送日。請補上完整日期。');current=null;continue}
+   if(T.relative.test(s)&&!d){
+     if(key==='client'&&moved.test(s)){
+       const role=roleOf(key,s)||previousRole||before?.role||list[list.length-1]?.role;
+       for(const e of list)if(e.role===role&&e.date===current?.date)e.obsolete=true;
+       before=null;previousRole='';previousPart='';
+     }
+     note('相對日期須核對原訊息發送日。請補上完整日期。');current=null;continue
+   }
    let own=roleOf(key,s);
+   if(key==='client'){
+     // A meeting-minutes heading does not turn a completed draft into a meeting.
+     if(!d&&/[會会][議议](?:紀要|纪要|記錄|记录|摘要)|minutes of (?:the )?meeting/i.test(s))own='';
+     if(d&&!own&&/(?:已(?:[經经])?(?:提交|[發发]送|交付|交[齊齐]|完成)(?:了)?(?:初稿|草稿|[報报]告|文件)|(?:first )?draft (?:sent|submitted|delivered))/i.test(s)){
+       previousRole='';previousPart='';current=null;continue
+     }
+   }
    const matches=T.clocks(s),location=T.locationOf(s);
    if(key==='clinic'&&matches.length&&checkAhead.test(s))own='visit';
    if(T.cancelled.test(s)&&!/取消(?:政策|條款|条款)/.test(s)){
@@ -172,6 +209,13 @@ function specialize(text,key,today){
      current=null;previousRole='';previousPart='';continue
    }
    if(!d&&!matches.length){
+     if(key==='client'&&current&&/(?:改至|改到|改期|延期|推[遲迟]|延[後后]|[調调]整至|moved to|rescheduled|postponed)\s*[:：]?\s*[\d./-]*$/i.test(s)
+       &&!/(?:地[點点]|[場场]地|[會会][議议]室|地址|樓層|楼层|venue|room|address)/i.test(s)&&!next?.d&&!T.clocks(next?.s||'').length){
+       const role=own||previousRole||before?.role||list[list.length-1]?.role;
+       for(const a of list)if(a.role===role&&a.date===current.date)a.obsolete=true;
+       note('新時間未列明，請對照原文補充。舊安排不會加入。');
+       current=null;before=null;previousRole='';previousPart='';continue
+     }
      previousRole=own;previousPart=own?s:'';
      if(own&&current&&current.at+1===j&&!next?.d&&!T.clocks(next?.s||'').length&&T.clocks(current.raw).length){
        const last=list[list.length-1];if(last&&last.date===current.date&&last.role===own)last.quote+='\n'+raw
@@ -193,6 +237,17 @@ function specialize(text,key,today){
    if(!matches.length && (T.old.test(s)||T.cancelled.test(next?.s||'')) && !moved.test(s)){before={role,date:current.date};continue}
    const warn=new Set(current.issueWarnings);
    const order=s.search(moved);
+   if(key==='client'&&order>=0){
+     const after=s.slice(order),hasNewDate=T.dates(after).length>0;
+     const relative=T.relative.test(after)&&!hasNewDate;
+     const incomplete=!hasNewDate&&!T.clocks(after).length&&
+       (T.old.test(s)||T.dates(s.slice(0,order)).length||T.clocks(s.slice(0,order)).length||/(?:至|為|为|到|成|to)[:：\s\d]*$/i.test(after));
+     if(relative||incomplete){
+       for(const a of list)if(a.role===role&&a.date===current.date)a.obsolete=true;
+       note('通知提到改期，但未能確認新日期或時間。請對照原文補充，舊安排不會加入。');
+       previousRole='';previousPart='';before=null;current=null;continue;
+     }
+   }
    let target=s,from='',priorDate='';
    if(order>=0&&matches.length>=2&&/(?:moved?|rescheduled|changed|postponed)\s+from/i.test(s)&&/\bto\b/i.test(s.slice(matches[0].b,matches[1].a))){
      from=T.timing(matches[0].raw,new Set()).time;
@@ -321,8 +376,42 @@ function posterPlan(input,today){
  return {key:'poster',events,info:summary,warnings:[],plan:null,completed:[],missing:'',stepsFor:()=>[]}
 }
 
+// A dated headline and a more precise start on the same race day are
+// one appointment. Keep packet pickup and registration as separate actions.
+function prioritizeRace(items,text,info,registered){
+ if(!/(?:馬拉松|马拉松|越野|路跑|長跑|长跑|跑步|起跑|鳴槍|鸣枪|marathon|trail run)/i.test(text))return items;
+ const start=/起跑|出[發发]鳴槍|[鳴鸣][槍枪]|[開开]跑|race start|start of (?:the )?race/i;
+ const raceTitle=/馬拉松|马拉松|越野|路跑|長跑|长跑|挑[戰战][賽赛]|[競竞][賽赛]日|比[賽赛]日|[賽赛]事日期|^比[賽赛]$|marathon|trail run|race day/i;
+ const discount=/早[鳥鸟]|早[報报]優惠|early[ -]?bird/i;
+ const later=items.filter(a=>a.role==='entry'&&!discount.test(a.quote)&&cutoff.test(a.quote));
+ const hidden=new Set();
+ for(const a of items){
+   if(a.kind==='deadline'&&discount.test(a.quote)&&later.some(e=>e.date+e.time>a.date+a.time)){
+     if(registered&&later.length===1){hidden.add(a);continue}
+     a.role='earlyBird';a.title='早鳥優惠截止';a.optional=true;
+     info.push('另有正式報名限期，早鳥優惠可按需要勾選。')
+   }
+ }
+ for(const a of items.filter(e=>e.kind==='event'&&e.time&&start.test(e.quote)&&!e.role)){
+   const heads=items.filter(b=>b.kind==='event'&&!b.role&&!b.time&&a.date===b.date&&raceTitle.test(b.title)&&!start.test(b.title)&&!/[領领]取|物[資资]|接[駁驳]|[組组]別|集合|[頒颁][獎奖]|[報报]到|派[發发]|取消|改期/.test(b.title));
+   if(heads.length!==1)continue;
+   const main=heads[0],starts=items.filter(b=>b.date===a.date&&b.kind==='event'&&b.time&&start.test(b.quote));
+   if(starts.length!==1||/\d\s*(?:km|公里)|[組组][別别]|分[組组]/i.test(a.quote)){
+     main.optional=true;a.optional=true;
+     info.push('請按參賽組別選擇起跑時間，或只勾選比賽日期。');continue
+   }
+   if(a.location&&main.location&&a.location!==main.location)continue;
+   a.title=main.title+' · 起跑';a.location=a.location||main.location;
+   a.quote=unique([main.quote,a.quote]).join('\n').slice(0,450);
+   a.warning=unique([main.warning,a.warning]).join('');
+   hidden.add(main);
+   info.push('比賽日期和起跑時間已合併為一項。')
+ }
+ return items.filter(a=>!hidden.has(a));
+}
+
 function build(input,opts={}){
- input=String(input||'');
+ input=restoreCalendarLines(String(input||''));
  const now=opts.now||hkNow(),today=opts.today||now.slice(0,10),text=cleanText(input);
  const poster=posterPlan(input,today);
  if(poster)return poster;
@@ -347,6 +436,8 @@ function build(input,opts={}){
    }
  }
  candidates=Flow.refine(facts,key,candidates);
+ if(key==='contest')candidates=prioritizeRace(candidates,text,info,facts.completed.has('entry'));
+ if(key==='family')candidates=candidates.filter(a=>!(/^(?:[發发]出日期|通知日期|通告日期|印[發发]日期|[發发]文日期|issued on)\s*[:：]/i.test(a.quote)&&!a.role&&!a.time));
  if(key==='bill'&&issue.test(text)&&!candidates.length)warnings.push('未找到明確的繳費限期。請核對帳單，發單日不能當作到期日。');
  info.push(...special.info);warnings.push(...special.warnings);
  if(zone.test(text))warnings.push('通知可能使用其他時區。請先把時間換算為香港時間，再在「編輯日程」核對。');
@@ -368,7 +459,7 @@ function build(input,opts={}){
      if(left<a.alarm)a.alarm=[720,180,60,30,15,5,0].find(n=>n<=left)??0;
    }
    if(past&&!a.warning.includes('日期已過'))a.warning+='時間已過，請核對日期。';
-   a.selected=!past&&!a.slotGroup&&!/時間格式不明|找到多個時間|同名項目/.test(a.warning);
+   a.selected=!past&&!a.slotGroup&&!a.optional&&!/時間格式不明|找到多個時間|同名項目/.test(a.warning);
    if(key==='tickets'&&['presale','show'].includes(a.role))a.selected=false;
    if(key==='friends'&&a.role==='meal'&&candidates.length>1)a.selected=false;
    if(zone.test(text)&&key==='flight')a.selected=false;
@@ -396,9 +487,12 @@ function build(input,opts={}){
    const takes=events.find(a=>a.role==='flight');
    if(takes?.time&&events.some(a=>['drop','boarding','gate','counter'].includes(a.role)&&a.time&&(a.date+a.time)>(takes.date+takes.time)))warnings.push('登機或寄艙時間遲於起飛時間，請核對日期及時區。')
  }
- events.sort((x,y)=>(x.date+x.time).localeCompare(y.date+y.time));
+ events.sort(byPriority);
  return {key,events,info:unique(info),warnings:unique(warnings),plan:suggest(events,text,today),
    completed:state.completed,missing:state.missing,stepsFor:event=>Flow.stepsFor(event,facts,today)}
+}
+function byPriority(x,y){
+ return Number(!!x.optional)-Number(!!y.optional)||(x.date+x.time).localeCompare(y.date+y.time);
 }
 function alarmAt(a){
  if(!a.time||a.alarm==null)return '';
@@ -411,7 +505,7 @@ function exportRows(events,privateVisit=false){
  return events.filter(a=>a.selected&&!a.completed&&!a.parent?.completed).map(a=>privateVisit&&['check','visit'].includes(a.role)?
    {...a,title:a.role==='check'?'私人安排 · 報到':'私人預約',location:'',notes:''}:a)
 }
-const api=Object.freeze({build,alarmAt,suggest,hkNow,exportRows});
+const api=Object.freeze({build,alarmAt,suggest,hkNow,exportRows,byPriority});
 root.Agenda=api;
 if(typeof module==='object')module.exports=api;
 

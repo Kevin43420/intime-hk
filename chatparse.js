@@ -96,7 +96,9 @@
  function clocks(s){
    const out=[];
    for(const m of s.matchAll(clock)){
-     if(/\d/.test(s[m.index-1]||'')||/\d/.test(s[m.index+m[0].length]||''))continue;
+     // The expression consumes spaces around a clock. A digit before that
+     // space may belong to an ISO date, rather than to this clock.
+     if((!/^\s/.test(m[0])&&/\d/.test(s[m.index-1]||''))||(!/\s$/.test(m[0])&&/\d/.test(s[m.index+m[0].length]||'')))continue;
      let h=Number(m[2]),min=Number(m[3]||m[4]||m[5]||0);
      if(m[7])h=m[7].toLowerCase()==='noon'?12:0;
      const meridian=m[1]||m[6]||'';
@@ -143,6 +145,7 @@
  function titleOf(context,name,scope,kind){
    if(kind==='deadline'){
      if(/回[條条執执]/.test(context))return /考察/.test(scope)?'交回考察回條':'交回回條';
+     if(/早[鳥鸟]|early[ -]?bird/i.test(context)&&/[報报]名|registration/i.test(context))return '早鳥報名截止';
      if(/[報报]名|登[記记]|registration|rsvp/i.test(context))return '報名截止';
      if(/交稿|截稿/.test(context))return '交稿截止';
      if(/[繳缴][費费款]|付款|payment/i.test(context))return '繳費截止';

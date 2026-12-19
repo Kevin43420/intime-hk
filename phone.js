@@ -526,8 +526,9 @@ function alarmBar(a,i){
  ${open?`<div class="choices">${opts.map(n=>`<button type="button" class="choice ${a.alarm===n?'active':''}" aria-pressed="${a.alarm===n}" data-do="alarm" data-i="${i}-${n}">${alarms[n].replace('提前 ','')}</button>`).join('')}</div>`:''}</div>`
 }
 function rowLine(a,i){
- const status=a.slotGroup?(a.selected?'已選時段':'選一個時段'):a.edited?'已編輯':a.changed?'已改期':a.unchanged?'期限不變':a.role==='presale'?'只限會員':a.role==='sale'&&a.selected?'已選取':a.role==='show'&&!a.selected?'購票後再加':a.role==='posterExtra'?'可選':a.role==='meal'&&!a.selected?'可選':a.kind==='prep'?'自訂準備':'';
- const changed=a.changed&&a.from&&a.time&&a.from!==a.time;
+ const status=a.slotGroup?(a.selected?'已選時段':'選一個時段'):a.edited?'已編輯':a.changed?'已改期':a.unchanged?'期限不變':a.role==='presale'?'只限會員':a.role==='sale'&&a.selected?'已選取':a.role==='show'&&!a.selected?'購票後再加':a.optional&&!a.selected?'可選':a.role==='posterExtra'?'可選':a.role==='meal'&&!a.selected?'可選':a.kind==='prep'?'自訂準備':'';
+ const changedDay=a.changed&&a.priorDate&&a.priorDate!==a.date;
+ const changed=a.changed&&!changedDay&&a.from&&a.time&&a.from!==a.time;
  const day=events.some(e=>e.date.slice(0,4)!==a.date.slice(0,4))?fmtDate(a.date):briefDate(a.date);
  const clock=changed?`<span class="change"><del>${esc(a.from)}</del>${icon('ArrowRight',16)}<strong>${esc(a.time)}</strong></span>`:
   `<strong>${!a.time?(a.period||'全天'):a.kind==='deadline'&&a.minutes===1?a.time+' 前':a.hasEnd?fmtTime(a):a.time}</strong>`;
@@ -535,6 +536,7 @@ function rowLine(a,i){
  <div class="topLine"><label class="selection"><input type="checkbox" data-pick="${i}" ${a.selected?'checked':''} aria-label="${esc(a.title)}"><b>${esc(a.title)}</b>${status?`<span class="state ${a.changed?'edit':!a.selected?'other':''}">${status}</span>`:''}</label>
  <button type="button" class="pencil" data-do="edit" data-i="${i}" aria-label="編輯${esc(a.title)}">${icon('Pencil',17)}</button></div>
  <div class="date"><span>${day}</span>${clock}</div>
+ ${changedDay?`<div class="where">原定 <del>${esc(a.priorDate.slice(0,4)===a.date.slice(0,4)?briefDate(a.priorDate):fmtDate(a.priorDate))} ${esc(a.from||'')}</del></div>`:''}
  ${a.location?`<div class="where">${icon('MapPin',15)}${esc(a.location)}</div>`:''}
  ${['submit','entry','bill','form','quote'].includes(a.role)||a.kind==='prep'? `<div class="taskFoot">${alarmBar(a,i)}${btn('complete','標記完成','complete',i)}</div>`:alarmBar(a,i)}
  ${a.warning&&!/^這個日期未列年份，暫按 \d+ 年，請核對。$/.test(a.warning)?`<div class="warn">${esc(a.warning)}</div>`:''}
@@ -560,7 +562,7 @@ function doneList(){
     ${x.items.length&&!x.items[0].parent?.completed?btn('undoDone',x.automatic?'改為待辦':'復原','undo',i):''}</div>`).join('')+'</section>'
 }
 function updateStatus(){
- events.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ events.sort(Agenda.byPriority);
  plan=Agenda.suggest(events,raw,today());dirty=true;dialog.close();review(true)
 }
 function complete(i){
@@ -614,13 +616,13 @@ function emptyState(){
 }
 function review(stay=false){
  const meta=Scenarios.get(scene)||Scenarios.get(group);
- const old=events.find(a=>a.changed&&a.from&&a.from!==a.time);
+ const old=events.find(a=>a.changed&&a.from&&(a.from!==a.time||a.priorDate&&a.priorDate!==a.date));
  const info={client:'只提醒自己，不會向客戶發送報價。',tickets:'只提醒你準時買票，不會代為購票。',flight:'請核對出發地時區、客運大樓和航空公司的最新通知。',clinic:'請以院方的最新預約通知為準。',bill:'只作到期提醒，不會代你付款。',friends:'未確定的安排可取消勾選。',family:'回條限期和活動日可分開加入。',contest:'推算日期只供安排時間。'}[group];
  const y=[...new Set(events.map(a=>a.date.slice(0,4)))];
  const tip=y.length===1?y[0]+' 年 · 香港時間':'香港時間';
  const title=completed.length&&!events.length&&!missing?'處理結果':completed.length||events.some(a=>a.role==='submit')?'待辦事項':group==='tickets'?'選擇想收到的提醒':events.length===2?'核對兩項安排':events.length?'核對日程':'核對通知';
  const steps=stepPlan();
- const prep=events.map((a,i)=>(a.kind==='deadline'&&!(a.role==='submit'&&steps)&&!events.some(q=>q.parent===a))?
+ const prep=events.map((a,i)=>(a.kind==='deadline'&&(!a.optional||a.selected)&&!(a.role==='submit'&&steps)&&!events.some(q=>q.parent===a))?
  btn('prep',icon('NotebookPen',18)+esc(a.role==='quote'?'另設準備報價的時間':events.filter(z=>z.kind==='deadline').length>1?'為「'+a.title+'」加準備日':'另設準備日')+icon('ChevronRight',17),'timeprep',i):'').join('');
  const metaName=receiptSample?'比賽與申請':group==='poster'?'活動海報':meta?meta.name:source?'辨識結果':'通知內容';
  const button=btn(raw||source?'paste':'manual',fastMode&&mode==='image'?'核對文字':raw||source?'改原文':'新增','navEdit');
@@ -631,7 +633,7 @@ function review(stay=false){
  ${doneList()}
  <div class="head"><h2>${title}</h2><span>${tip}</span></div>
  ${warnings.map(t=>`<div class="warn">${esc(t)}</div>`).join('')}
- ${events.length?`<section class="result">${events.map(rowLine).join('')}${old?`<div class="alert">${icon('CircleAlert',18)}<span>原定 ${old.priorDate&&old.priorDate!==old.date?esc(old.priorDate)+' ':''}${esc(old.from)} 的安排不會匯出。若早前已加入日曆，請一併更改舊日程。</span></div>`:''}</section>`:
+ ${events.length?`<section class="result">${events.map(rowLine).join('')}${old?`<div class="alert">${icon('CircleAlert',18)}<span>${old.priorDate&&old.priorDate!==old.date?'只會匯出新安排。':'原定 '+esc(old.from)+' 的安排不會匯出。'}若早前已加入日曆，請一併更改舊日程。</span></div>`:''}</section>`:
  emptyState()}
  ${missing?`<section class="plan noTime"><h3>${esc(missing)}</h3><p>未能確認交件日期，先不設提醒。</p>${btn('missing','補上日期','outline wide')}</section>`:''}
  ${privacy}${planning()}${steps}
@@ -684,7 +686,7 @@ function edit(i=-1,prepFor=-1,early=false,step=null,noDate=false){
  if(i<0)events.push(c);else{if(a.date!==c.date)events.filter(q=>q.parent===a).forEach(q=>{q.warning='原截止日已變動，請重新核對準備日。';q.selected=false});Object.assign(a,c)}
  if(i>=0&&a.slotGroup)events.filter(q=>q!==a&&q.slotGroup===a.slotGroup).forEach(q=>q.selected=false);dirty=true;plan=Agenda.suggest(events,raw,today());
  if(!sourceName)sourceName='自行填寫';
- events.sort((x,y)=>(x.date+x.time).localeCompare(y.date+y.time));dialog.close();review(i>=0)
+ events.sort(Agenda.byPriority);dialog.close();review(i>=0)
  }
 }
 function chooseOutput(){
