@@ -1,5 +1,5 @@
 'use strict';
-// Built into the public page. No survey network request is made before an explicit submit or withdrawal.
+// Built into the public page. Only an explicit submit, withdrawal, retry of either, or connectivity test contacts the service.
 const TrialFeedback = (() => {
   const survey=__INTIME_SURVEY__;
   const target='https://intime-hk-survey.citrus-basil-0266.chatgpt.site/api/respond';
@@ -14,7 +14,7 @@ const TrialFeedback = (() => {
   document.body.appendChild(el);
   const get=selector=>el.querySelector(selector);
   let step=0, choices={}, receipt=null, saved=false, inFlight=false, phase='', error='', origin=null, pushed=false;
-  let pendingView=false, demoLink=false, locked=[], oldY=0;
+  let demoLink=false, locked=[], oldY=0;
   const randomKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
   const draftKey=storageKey+'.draft';
   const hkDay=()=>Math.floor((Date.now()+28800000)/86400000);
@@ -39,95 +39,85 @@ const TrialFeedback = (() => {
       }
     }catch{}
   }
-  // The code contains a one-way receipt ID. Only the original browser retains the key used for withdrawal.
-  // Bytes 0–31 receipt, 32–36 answers, 37–38 HK day, 39–41 checksum for transcription errors.
-  async function transferCode(r){
-    const id=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('intime:'+survey.version+':'+r.key)));
-    const bytes=new Uint8Array(42);
-    bytes.set(id);for(let i=0;i<5;i++)bytes[32+i]=(r.answers[2*i]<<4)|r.answers[2*i+1];
-    bytes[37]=r.day>>8;bytes[38]=r.day&255;
-    const check=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.slice(0,39)));
-    bytes.set(check.slice(0,3),39);
-    return 'IT1-'+btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_')
-  }
-  function hasPending(r=receipt){
-    return !!r&&!r.done&&valid(r.answers)&&Number.isInteger(r.day)&&r.day>=hkDay()-7&&r.day<=hkDay()+1
-  }
-  let code='',copyOnly=false;
+  // Unsubmitted choices stay in session storage. The outbox exists only
+  // after an explicit submit. A legacy copy-only choice never opts into retry.
+  const week=7*86400000;
+  const backupKey=storageKey+'.tab';
+  const validKey=r=>!!r&&typeof r.key==='string'&&/^[a-f0-9]{64}$/.test(r.key)&&typeof r.done==='boolean';
+  const activeDay=r=>Number.isInteger(r?.day)&&r.day>=hkDay()-7&&r.day<=hkDay()+1&&
+    (!Number.isFinite(r.until)||r.until>Date.now());
+  const hasPending=(r=receipt)=>validKey(r)&&!r.done&&!r.revoke&&valid(r.answers)&&activeDay(r);
+  const automatic=(r=receipt)=>hasPending(r)&&(r.auto===true||r.copyOnly===false);
+  const pendingRemoval=(r=receipt)=>validKey(r)&&r.revoke===true&&!r.done;
+  const retryable=()=>automatic()||(pendingRemoval()&&activeDay(receipt));
+  let retryTimer=0,attempts=0,tabOnly=false,skipReload=false,revision=0;
   function resetForm(){
-    step=0;choices={};pendingView=false;error='';code='';copyOnly=false;clearDraft();
+    step=0;choices={};error='';clearDraft()
   }
   function updateButtons(){
-    const label=receipt?.done?'已交回饋':hasPending()?'繼續交卷':'試用回饋';
+    const label=receipt?.done?'已交回饋':pendingRemoval()?'待撤回':automatic()?'待送出':hasPending()?'繼續交卷':'試用回饋';
     document.querySelectorAll('.trialHeader,.trialDock').forEach(b=>{if(b.lastChild?.nodeType===3)b.lastChild.nodeValue=label});
-    document.querySelectorAll('.trialCard span').forEach(s=>s.textContent=label)
-  }
-  function load(){
-    try{
-      const v=JSON.parse(localStorage.getItem(storageKey));
-      if(v&&typeof v.key==='string'&&/^[a-f0-9]{64}$/.test(v.key)&&typeof v.done==='boolean'){
-        receipt=v;saved=true;
-        if(!v.done&&v.answers&&!hasPending(v)){store({key:v.key,done:false});clearDraft()}
-      }
-      else if(saved){receipt=null;saved=false}
-    }catch{}
+    document.querySelectorAll('.trialCard span').forEach(s=>s.textContent=label);
+    document.querySelectorAll('.trialCard small').forEach(s=>s.textContent=receipt?.done?'已確認收件':pendingRemoval()?'等待確認':automatic()?'連線後自動送出':hasPending()?'核對後送出':'匿名問卷 · 約 1 分鐘')
   }
   function store(v){
-    receipt=v;saved=false;
+    receipt=v;saved=tabOnly=skipReload=false;revision++;
     try{
       if(v){localStorage.setItem(storageKey,JSON.stringify(v));saved=true}
-      else localStorage.removeItem(storageKey);
+      else localStorage.removeItem(storageKey)
+    }catch{skipReload=true}
+    try{
+      if(!saved&&v){sessionStorage.setItem(backupKey,JSON.stringify(v));tabOnly=true}
+      else sessionStorage.removeItem(backupKey)
     }catch{}
     updateButtons()
   }
-  function restorePending(){
-    step=survey.steps.length-1;restore(receipt.answers);pendingView=true;phase='pending';error='';copyOnly=!!receipt.copyOnly;
-    generateCode(receipt)
-  }
-  async function generateCode(current){
-    code='';
-    try{
-      const result=await transferCode(current);
-      if(current.key===receipt?.key&&!receipt.done){
-        code=result;
-        if(phase==='pending'&&!el.hidden){const link=get('#tfCode');if(link){link.value=code;get('[data-feedback=copy]').disabled=false}}
-      }
-    }catch{
-      if(current.key===receipt?.key&&phase==='pending'){code=null;if(!el.hidden)render(true)}
+  function load(){
+    if(skipReload){
+      if(receipt?.answers&&!hasPending())expire();
+      return
+    }
+    let v;
+    try{v=JSON.parse(sessionStorage.getItem(backupKey))}catch{}
+    const backup=validKey(v);
+    if(!backup){try{v=JSON.parse(localStorage.getItem(storageKey))}catch{return}}
+    if(!validKey(v)){if(saved||tabOnly){receipt=null;saved=tabOnly=false;revision++}return}
+    if(JSON.stringify(v)!==JSON.stringify(receipt))revision++;
+    receipt=v;saved=!backup;tabOnly=backup;
+    if(!v.done&&v.answers&&!hasPending(v)){
+      expire()
     }
   }
-  async function copyCode(){
-    const field=get('#tfCode'),note=get('#tfCopyResult');
-    if(!field||!note)return;
-    const message=field.value;
-    let ok=false;
-    try{await Promise.race([navigator.clipboard.writeText(message),new Promise((_,reject)=>setTimeout(()=>reject(Error('manual')),1100))]);ok=true}catch{}
-    if(!ok){
-      try{field.focus();field.select();field.setSelectionRange(0,message.length);ok=!!document.execCommand('copy')}catch{}
+  function expire(){
+    store({key:receipt.key,done:false,expired:true});resetForm()
+  }
+  function pendingScreen(){
+    if(receipt?.done){phase='thanks';return}
+    if(pendingRemoval()){phase='revoking';return}
+    if(hasPending()){
+      step=survey.steps.length-1;restore(receipt.answers);phase='pending';return
     }
-    note.textContent=ok?'已複製。請私訊給邀請人，由對方匯入。':'請長按上方文字選取並複製，或把這頁截圖私訊給邀請人。';
-    if(ok&&get('[data-feedback=copy]'))get('[data-feedback=copy]').textContent='已複製 · 再複製';
-    note.scrollIntoView({block:'nearest'})
+    phase='';resumeDraft();
+    if(receipt?.expired)error='先前的待交答案已到期並清除，請重新填寫。'
   }
   function recovery(){
-    const summary=questions.map((q,i)=>'<li><span>'+q.title+'</span><b>'+q.options[receipt.answers[i]]+'</b></li>').join('');
-    const plain=questions.map((q,i)=>(i+1)+'. '+q.options[receipt.answers[i]]).join('\n');
-    const manual=code===null||!window.crypto?.subtle;
-    const tag=manual?'回覆摘要':'答卷碼';
-    const ready=manual||!!code;
-    const storage=saved?'10 題已暫存。7 天內可在原瀏覽器繼續。':'這個瀏覽器未能保存答案。離開前請先複製'+tag+'。';
-    const body='<section class="tfRecovery"><h2 tabindex="-1" id="trialTitle">'+(copyOnly?'用'+tag+'交回問卷':'未能確認收件')+'</h2>'+
-      '<p class="tfSaved">'+storage+'</p>'+
-      '<div class="tfSlip"><strong>'+tag+' · '+(copyOnly?'尚未送出':'待確認')+'</strong><p>請把下方內容私訊給邀請人。'+(manual?'請對方按摘要記錄。':'由對方在後台匯入，同一份只計一次。')+'</p>'+
-      '<textarea readonly spellcheck="false" autocomplete="off" autocapitalize="none" id="tfCode" aria-label="'+tag+'" rows="'+(manual?6:3)+'">'+(manual?plain:code||'正在產生答卷碼…')+'</textarea>'+
-      '<button data-feedback="copy" type="button" class="tfMain" '+(ready?'':'disabled')+'>複製'+tag+'</button>'+
-      '<p id="tfCopyResult" role="status">複製後仍須自行傳送，請勿貼到群組。</p></div>'+
-      '<p class="tfShareNote">'+tag+'包含所選答案，不含相片或通知。用微信私訊時，對方會看見你的微信身份。也可稍後直接重試。</p>'+
-      '<details class="tfCheck"><summary>核對 10 題答案</summary><ol>'+summary+'</ol>'+button('edit','返回修改答案','tfLink')+'</details>'+
-      '<button type="button" data-feedback="confirm" class="tfLink">撤回或清除待交答卷</button></section>';
-    const actions='<div class="tfNav">'+button('close','稍後再交','tfPrev')+button('retry',inFlight?'正在送出…':copyOnly?'直接送出':'重新送出','tfRetry')+'</div>';
+    const revoking=pendingRemoval(),auto=retryable();
+    const title=revoking?'等待確認撤回':auto?(saved||tabOnly?'已暫存，等待送出':'等待送出'):'請確認送出問卷';
+    const text=revoking?'這份問卷已停止送出，尚未確認從後台撤回。':
+      auto?'收件服務暫時未連上。收到確認後才算交卷。':'上次的 10 題答案已保留。按下「送出匿名問卷」即可直接提交。';
+    const when=saved?'本頁會自動重試，可切換 Wi-Fi 或流動數據。若已關閉，請於 7 天內用同一瀏覽器再打開。':
+      tabOnly?'請保留這個分頁。網絡恢復後會自動重試，關閉分頁後可能無法找回。':
+      '瀏覽器無法保存，請保留此頁。網絡恢復後會自動重試。';
+    const hint=auto?when:revoking?'自動重試已到期，請點「重新撤回」。':'';
+    const summary=revoking?'':'<details class="tfCheck"><summary>核對 10 題答案</summary><ol>'+questions.map((q,i)=>'<li><span>'+q.title+'</span><b>'+q.options[receipt.answers[i]]+'</b></li>').join('')+'</ol></details>';
+    const body='<section class="tfRecovery"><div class="tfSymbol">'+icon('RefreshCw',32)+'</div><h2 id="trialTitle" tabindex="-1">'+title+'</h2><p>'+text+'</p>'+
+      (hint?'<p class="tfWait">'+hint+'</p>':'')+summary+
+      (!revoking?button('confirm',auto?'停止送出或撤回':'清除此答卷','tfLink'):'')+'</section>';
+    const actions=auto?button('close','返回趕得切','tfMain')+button('retry',inFlight?'正在重試…':'立即重試','tfLink'):
+      button('retry',revoking?'重新撤回':'送出匿名問卷','tfMain')+button('close','返回趕得切','tfLink');
     return [body,actions];
   }
+
   const button=(action,label,cls='')=>'<button type="button" class="'+cls+'" data-feedback="'+action+'">'+label+'</button>';
   function entry(style='card'){
     if(location.protocol==='file:')return '';
@@ -136,21 +126,17 @@ const TrialFeedback = (() => {
     if(style==='plain')return btn('feedback',symbol+'填寫試用回饋','trialPlain');
     return btn('feedback',symbol+'<span>試用回饋</span><small>匿名問卷 · 約 1 分鐘</small>'+icon('ChevronRight',17),'trialCard');
   }
-  function open(){
+  function open(checkOnly=false){
     if(!el.hidden)return;
-    load();
-    if(!inFlight){
-      if(receipt?.done){phase='thanks';error=''}
-      else if(hasPending()){restorePending()}
-      else{phase='';resumeDraft()}
-    }
+    testing=checkOnly===true;
+    if(!inFlight&&!testing){load();error='';pendingScreen()}
     demoLink=screenName==='home';
     origin=document.activeElement;oldY=window.scrollY;
     locked=Array.from(document.querySelectorAll('body>header,body>main')).map(node=>[node,node.getAttribute('aria-hidden'),node.hasAttribute('inert')]);
     locked.forEach(([node])=>{node.setAttribute('inert','');node.setAttribute('aria-hidden','true')});
     document.documentElement.classList.add('trialOpen');el.hidden=false;
     try{history.pushState({intimeSurvey:true},'',location.href);pushed=true}catch{pushed=false}
-    render();
+    if(testing)probe();else{render();schedule(100)}
   }
   function close(fromHistory=false){
     if(el.hidden)return;
@@ -162,17 +148,20 @@ const TrialFeedback = (() => {
     if(origin?.isConnected)origin.focus({preventScroll:true});
     window.scrollTo(0,oldY);
     if(pushed&&!fromHistory&&history.state?.intimeSurvey)history.back();
-    pushed=false
+    pushed=false;testing=false;testId++;schedule()
   }
   window.addEventListener('popstate',()=>{if(!el.hidden)close(true)});
   window.addEventListener('storage',e=>{
-    if(e.key!==storageKey||inFlight)return;
-    load();
-    updateButtons();
-    if(el.hidden)return;
-    if(receipt?.done){resetForm();phase='thanks';render()}
-    else if(hasPending()){restorePending();render()}
-    else if(phase){resetForm();phase='';render()}
+    if((e.key!==null&&e.key!==storageKey)||skipReload)return;
+    const before=revision;
+    load();updateButtons();
+    if(before===revision||testing)return;
+    cancelPending?.();
+    if(!el.hidden){
+      if(receipt?.done||pendingRemoval()||!receipt)resetForm();
+      pendingScreen();render()
+    }
+    schedule(2000)
   });
   function radioList(q){
     const n=questions.indexOf(q)+1;
@@ -188,32 +177,36 @@ const TrialFeedback = (() => {
     const closeBtn='<button type="button" data-feedback="close" aria-label="關閉問卷">'+ic('close')+'</button>';
     const notice='<p role="alert" id="tfError" '+(error?'':'hidden')+'>'+error+'</p>';
     let body='',actions='',count='',progress='';
-    if(phase==='pending'){
-      if(inFlight){
-        body='<div class="tfResult"><div class="tfSymbol">'+icon('RefreshCw',32)+'</div><h2 id="trialTitle" tabindex="-1" role="status">正在確認收件…</h2><p>'+(saved?'十題已暫存在這部手機。':'請保留這個頁面。')+'如連線不成功，可改用答卷碼。</p></div>';
+    if(phase==='pending'||phase==='revoking'){
+      if(inFlight&&!silent){
+        const msg=phase==='pending'?'正在確認收件…':'正在確認撤回…';
+        body='<div class="tfResult"><div class="tfSymbol">'+icon('RefreshCw',32)+'</div><h2 id="trialTitle" tabindex="-1" role="status">'+msg+'</h2><p>'+(saved?'你可以繼續使用趕得切，連線中斷時會自動重試。':'請保留這個頁面，連線中斷時會自動重試。')+'</p></div>';
         actions=button('close','返回趕得切','tfLink')
       }else [body,actions]=recovery()
     }else if(phase){
-      let heading='',copy='';
-      if(phase==='thanks'){
+      let heading='',copy='',symbol=ic('check');
+      if(testing){
+        const running=phase==='testing',ready=phase==='ready';
+        symbol=running?icon('RefreshCw',32):ready?ic('check'):ic('info');
+        heading=running?'正在測試問卷連線…':ready?'可以直接提交':'暫時未能連上收件服務';
+        copy=running?'正在檢查這部手機能否收到回覆，不會提交答卷。':
+          ready?'收件服務已回覆。這次只測試連線，沒有增加問卷份數。':'可切換 Wi-Fi 或流動數據再試。已按送出的答卷會在原瀏覽器等候重試。';
+        actions=running?button('close','返回趕得切','tfLink'):
+          (ready?'':button('test','再測一次','tfMain'))+button('survey','前往問卷',ready?'tfMain':'tfLink')
+      }else if(phase==='thanks'){
         heading='已收到你的回饋';
-        copy='謝謝你試用「趕得切」。這份問卷已計入統計。'+(saved?'如需撤回，可在同一瀏覽器重新開啟問卷。':'瀏覽器未能保存收據。要撤回答卷，請在離開本頁前操作。');
+        copy='謝謝你試用「趕得切」。這份問卷已計入統計。'+(saved?'如需撤回，可在同一瀏覽器重新開啟問卷。':'瀏覽器未能長期保存收據。要撤回答卷，請在離開本頁前操作。');
         actions=button('close','返回趕得切','tfMain')+button('confirm','撤回這份答卷','tfLink')
       }else if(phase==='confirm'){
-        heading=hasPending()?'如何處理待交答卷？':'要撤回答卷嗎？';
-        copy='確認後，這份答卷會從後台刪除，不再計入統計。手機上的日程不受影響。';
-        actions='<button class="tfMain tfDelete" type="button" data-feedback="withdraw"'+outgoing+'>'+(inFlight?'正在撤回…':'確認撤回')+'</button><button class="tfLink" type="button" data-feedback="cancel"'+outgoing+'>保留答卷</button>'
-        if(hasPending()){
-          copy='「確認撤回」會連線刪除已收的答案並停用此答卷碼。「只清除本機答案」不會撤回已交的答卷，也不會停用已分享的碼。';
-          actions+=button('purge','只清除本機答案','tfLink');
-        }
-      }else if(phase==='discarded'){
-        heading='已清除本機答案';copy='只保留隨機收據以免重複計算。如已交卷，可待網絡恢復後在同一瀏覽器重新確認。';actions=button('close','返回趕得切','tfMain')
+        symbol=ic('info');
+        heading=hasPending()?'停止送出並撤回？':'要撤回答卷嗎？';
+        copy=hasPending()?'確認後會清除本機答案，並在連線後撤回已送達的問卷。':'確認後，這份答卷會從後台刪除，不再計入統計。手機上的日程不受影響。';
+        actions=button('withdraw','確認撤回','tfMain tfDelete')+button('cancel','保留答卷','tfLink')
       }else{
-        heading='答卷已撤回';copy='這份答卷已從後台刪除。你可以關閉問卷，繼續使用趕得切。';
+        heading='答卷已撤回';copy='這份答卷不會計入統計。你可以關閉問卷，繼續使用趕得切。';
         actions=button('close','返回趕得切','tfMain')+button('restart','重新填寫','tfLink')
       }
-      body='<div class="tfResult"><div class="tfSymbol">'+(phase==='confirm'?ic('info'):ic('check'))+'</div><h2 tabindex="-1" id="trialTitle">'+heading+'</h2><p>'+copy+'</p></div>';
+      body='<div class="tfResult"><div class="tfSymbol">'+symbol+'</div><h2 tabindex="-1" role="status" id="trialTitle">'+heading+'</h2><p>'+copy+'</p></div>';
     }else{
       count='<span>第 '+(step+1)+' / '+survey.steps.length+' 步</span>';
       progress='<div class="tfProgress" aria-hidden="true">'+survey.steps.map((_,i)=>'<i class="'+(step>=i?'on':'')+'"></i>').join('')+'</div>';
@@ -224,10 +217,11 @@ const TrialFeedback = (() => {
       }
       body='<h2 tabindex="-1" id="trialTitle">'+current.title+'</h2>'+intro+current.questions.map(radioList).join('');
       if(step===0)body+='<p class="tfPrivacy">'+icon('LockKeyhole',15)+'<span>草稿暫存在此瀏覽器。只交回選項、隨機編號及日期，不傳送相片、通知或日曆內容。</span></p>';
-      const next=inFlight?'正在送出…':last?(pendingView?'重新送出':'送出匿名問卷'):'下一步 '+icon('ArrowRight',17);
-      actions=(last?'<p class="tfConsent">回饋用於改善產品及參賽研究，可在本機撤回。</p>':'')+'<div class="tfNav"><button type="button" data-feedback="'+(step?'back':'close')+'" class="tfPrev"'+outgoing+'>'+(step?'上一步':'稍後再填')+'</button><button type="button" data-feedback="next" class="tfMain"'+outgoing+'>'+next+'</button></div>'+(last?button('code','網絡不穩？直接取得答卷碼','tfAltCode'):'');
+      const next=inFlight?'正在送出…':last?'送出匿名問卷':'下一步 '+icon('ArrowRight',17);
+      actions=(last?'<p class="tfConsent">送出即同意回饋用於改善產品及參賽研究。連線中斷時會暫存並自動重試，可撤回。</p>':'')+'<div class="tfNav"><button type="button" data-feedback="'+(step?'back':'close')+'" class="tfPrev"'+outgoing+'>'+(step?'上一步':'稍後再填')+'</button><button type="button" data-feedback="next" class="tfMain"'+outgoing+'>'+next+'</button></div>';
     }
     el.innerHTML='<div class="tfPanel" data-step="'+(phase?'result':step)+'"><div class="tfTop"><div class="tfBar"><strong>'+icon('MessageSquareText',19)+'試用回饋</strong>'+count+closeBtn+'</div>'+progress+'</div><div class="tfBody">'+body+'</div><div class="tfFoot">'+notice+actions+'</div></div>';
+    paintRetry();
     get('.tfBody').scrollTop=scroll?oldScroll:0;
     if(inFlight)el.querySelectorAll('input').forEach(node=>node.disabled=true);
     if(!scroll)get('#trialTitle').focus({preventScroll:true});
@@ -249,7 +243,7 @@ const TrialFeedback = (() => {
     const viewport=get('.tfBody'),rect=field.getBoundingClientRect(),view=viewport.getBoundingClientRect();
     if(rect.bottom>view.bottom&&rect.height<view.height)viewport.scrollTop+=rect.bottom-view.bottom+8
   });
-  function advance(viaCode=false){
+  function advance(){
     syncCurrent();
     const missing=survey.steps[step].questions.find(q=>choices[q.key]===undefined);
     if(missing){
@@ -266,72 +260,195 @@ const TrialFeedback = (() => {
       if(step<0)step=0;
       error='請核對這一步的答案後再送出。';render();return
     }
-    transmit('answer',viaCode);
+    transmit('answer');
   }
-  function requestViaXhr(body,ms){
+  // Only the expected acknowledgement for this operation can change the receipt.
+  // Both POSTs have the same body key. A native form can succeed even when
+  // the host web view refuses to let JavaScript read a cross-origin response.
+  const codes={check:{ready:200},answer:{recorded:200,existing:409,revoked:410},withdraw:{withdrawn:200}};
+  function formDelivery(body,op,done,failed){
+    const attempt=randomKey().slice(0,32);
+    const frame=document.createElement('iframe');
+    frame.hidden=true;frame.style.display='none';frame.tabIndex=-1;
+    frame.setAttribute('aria-hidden','true');
+    frame.setAttribute('sandbox','allow-forms allow-same-origin');
+    frame.referrerPolicy='origin';
+    let posted=false;
+    frame.onload=()=>{
+      try{
+        const u=new URL(frame.contentWindow.location.href);
+        if(!posted){
+          if(u.href!=='about:srcdoc')return;
+          posted=true;
+          const doc=frame.contentDocument;
+          const form=doc.createElement('form');
+          form.method='POST';form.action=target.replace('/api/respond','/api/submit');
+          for(const [name,value] of [['attempt',attempt],['packet',body]]){
+            const field=doc.createElement('input');
+            field.type='hidden';field.name=name;field.value=value;form.appendChild(field)
+          }
+          doc.body.appendChild(form);form.submit();return
+        }
+        const code=u.hash.slice(34);
+        if(u.origin===location.origin&&u.pathname==='/intime-hk/receipt.html'&&!u.search&&
+          u.hash==='#'+attempt+'.'+code&&Object.hasOwnProperty.call(codes[op],code)&&
+          frame.contentDocument.querySelector('meta[name="intime-receipt"]')?.content===String(survey.version)){
+          done(code);return
+        }
+      }catch{}
+      failed()
+    };
+    frame.onerror=failed;
+    // Origin only. The top page, including its fragment, is never a referrer.
+    frame.srcdoc='<!doctype html><html><head><meta name="referrer" content="origin"></head><body></body></html>';
+    document.body.appendChild(frame);
+    return ()=>{frame.onload=frame.onerror=null;frame.remove()}
+  }
+  function send(payload,bind){
+    const op=payload.op,body=JSON.stringify(payload);
     return new Promise((resolve,reject)=>{
-      const xhr=new XMLHttpRequest();
-      xhr.open('POST',target,true);xhr.timeout=ms;xhr.withCredentials=false;
-      xhr.setRequestHeader('Content-Type','text/plain;charset=UTF-8');
-      xhr.onerror=xhr.onabort=xhr.ontimeout=()=>reject(Error('offline'));
-      xhr.onload=()=>{try{resolve({status:xhr.status,result:JSON.parse(xhr.responseText)})}catch{reject(Error('unreadable'))}};
-      xhr.send(body)
+      const controller=typeof AbortController==='function'?new AbortController():null;
+      let complete=false,directFailed=false,posted=false,formFailed=false,release,hedge,xhr;
+      const limit=setTimeout(()=>finish(),7600);
+      function finish(code){
+        if(complete)return;
+        complete=true;clearTimeout(limit);clearTimeout(hedge);
+        release?.();controller?.abort();xhr?.abort();
+        if(code)resolve(code);else reject(Error('unconfirmed'))
+      }
+      function formError(){formFailed=true;if(directFailed)finish()}
+      function startForm(){
+        if(complete||posted)return;
+        posted=true;
+        try{release=formDelivery(body,op,finish,formError)}catch{formError()}
+      }
+      function directError(){
+        if(complete)return;
+        directFailed=true;
+        if(formFailed)finish();else startForm()
+      }
+      function read(status,result){
+        if(result?.version===survey.version&&typeof result.code==='string'&&
+          Object.hasOwnProperty.call(codes[op],result.code)&&codes[op][result.code]===status)finish(result.code);
+        else directError()
+      }
+      if(bind)bind(()=>finish());
+      hedge=setTimeout(startForm,1300);
+      try{
+        if(typeof fetch==='function'){
+          fetch(target,{method:'POST',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',
+            headers:{'Content-Type':'text/plain;charset=UTF-8'},body,signal:controller?.signal,cache:'no-store',keepalive:true})
+            .then(async response=>read(response.status,await response.json())).catch(directError);
+        }else{
+          xhr=new XMLHttpRequest();
+          xhr.open('POST',target,true);xhr.timeout=7200;xhr.withCredentials=false;
+          xhr.setRequestHeader('Content-Type','text/plain;charset=UTF-8');
+          xhr.onerror=xhr.ontimeout=directError;
+          xhr.onload=()=>{try{read(xhr.status,JSON.parse(xhr.responseText))}catch{directError()}};
+          xhr.send(body)
+        }
+      }catch{directError()}
     })
   }
-  async function send(payload){
-    const body=JSON.stringify(payload);
-    if(navigator.onLine===false)throw Error('offline');
-    const controller=typeof AbortController==='function'?new AbortController():null;
-    let clock;
-    try{
-      const fail=new Promise((_,reject)=>{clock=setTimeout(()=>{controller?.abort();reject(Error('timeout'))},3400)});
-      const run=fetch(target,{method:'POST',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',
-        headers:{'Content-Type':'text/plain;charset=UTF-8'},body,signal:controller?.signal,cache:'no-store'})
-        .then(async response=>({status:response.status,result:await response.json()}));
-      return await Promise.race([run,fail]);
-    }catch{
-      if(navigator.onLine===false)throw Error('offline');
-      // Same address and receipt. A lost acknowledgement must not create a second entry.
-      return await requestViaXhr(body,3600)
-    }finally{clearTimeout(clock)}
+  let silent=false,cancelPending=null,testing=location.hash==='#delivery-test',testId=0;
+  function probe(){
+    phase='testing';error='';render();
+    const id=++testId;
+    const finish=ok=>{
+      if(id!==testId||el.hidden||phase!=='testing')return;
+      phase=ok?'ready':'unavailable';render()
+    };
+    send({version:survey.version,op:'check'}).then(()=>finish(true),()=>finish(false))
   }
-  async function transmit(op,viaCode=false){
-    if(inFlight)return;
+  function paintRetry(){
+    const btn=get('[data-feedback="retry"]');
+    if(!btn||!retryable())return;
+    btn.disabled=inFlight;
+    btn.textContent=inFlight?'正在重試…':'立即重試';
+    btn.setAttribute('aria-busy',String(inFlight))
+  }
+  function schedule(delay){
+    clearTimeout(retryTimer);
+    if(testing||inFlight||(!el.hidden&&phase==='confirm')||!retryable())return;
+    const waits=[12000,35000,90000,180000,300000];
+    retryTimer=setTimeout(()=>{
+      if(document.visibilityState==='hidden'||inFlight||testing||(!el.hidden&&phase==='confirm'))return;
+      load();updateButtons();
+      if(retryable())transmit(pendingRemoval()?'withdraw':'answer',true);
+      else if(!el.hidden){pendingScreen();render()}
+    },delay??waits[Math.max(0,Math.min(attempts-1,waits.length-1))])
+  }
+  function resume(){
+    if(document.visibilityState==='hidden'||testing||inFlight||(!el.hidden&&phase==='confirm'))return;
+    const before=revision;
+    load();updateButtons();
+    if(before!==revision&&!el.hidden){pendingScreen();render()}
+    if(retryable())schedule(250)
+  }
+  window.addEventListener('online',resume);
+  window.addEventListener('pageshow',resume);
+  document.addEventListener('visibilitychange',resume);
+  async function transmit(op,background=false){
+    if(inFlight||testing)return;
     const removing=op==='withdraw';
+    const before=revision;
     load();
-    if(!removing&&receipt?.done){resetForm();phase='thanks';render();return}
+    if(before!==revision||(background&&!retryable())||(!removing&&(receipt?.done||pendingRemoval()))){
+      pendingScreen();render();schedule();return
+    }
     if(removing&&!receipt){resetForm();phase='removed';render();return}
-    const answers=answerList();
+    const answers=hasPending()?receipt.answers:answerList();
     if(!removing&&!valid(answers)){error='請核對答案後再送出。';render();return}
     let key=receipt?.key;
     if(!key){
       try{key=randomKey()}catch{error='目前無法建立匿名收據。請用手機瀏覽器開啟。';render(true);return}
     }
-    if(!removing){
-      const day=hasPending()?receipt.day:hkDay();
-      copyOnly=viaCode;
-      store({key,done:false,answers,day,copyOnly});saveDraft();
-      phase='pending';pendingView=true;error='';
-      generateCode(receipt);
-      if(viaCode){render();return}
+    clearTimeout(retryTimer);
+    if(!background&&!retryable()){
+      // Persist the user's intent before any I/O. A queued removal replaces
+      // the answers immediately, even if the device is offline.
+      const day=hkDay(),until=Date.now()+week;
+      store(removing?{key,done:false,revoke:true,day,until}:{key,done:false,auto:true,answers,day,until});
+      attempts=0;clearDraft()
+    }else if(removing&&!pendingRemoval()){
+      store({key,done:false,revoke:true,day:hkDay(),until:Date.now()+week});attempts=0
     }
+    if(removing)resetForm();else clearDraft();
     const payload={version:survey.version,op,key};
     if(!removing)payload.answers=answers;
-    inFlight=true;error='';render();
+    phase=removing?'revoking':'pending';
+    const stamp=revision;
+    inFlight=true;silent=background;error='';
+    if(!silent)render();else paintRetry();
+    let confirmed=false,cancelled=false;
+    const slow=setTimeout(()=>{
+      if(!silent&&stamp===revision){silent=true;render()}
+    },2700);
     try{
-      const {status,result}=await send(payload);
-      if(result.version!==survey.version)throw Error('version');
-      if((removing&&status===200&&result.code==='withdrawn')||(status===410&&result.code==='revoked')){
+      const code=await send(payload,cancel=>{cancelPending=()=>{
+        cancelled=true;inFlight=silent=false;cancelPending=null;clearTimeout(slow);cancel()
+      }});
+      if(cancelled)return;
+      load();
+      if(stamp!==revision)return;
+      confirmed=true;
+      if(code==='withdrawn'||code==='revoked'){
         store(null);resetForm();phase='removed'
-      }else if(!removing&&((status===200&&result.code==='recorded')||(status===409&&result.code==='existing'))){
+      }else{
         store({key,done:true});resetForm();phase='thanks';
-        if(status===409)error='此瀏覽器已有一份答卷。已保留先前提交的選項，未重複計算。'
-      }else throw Error('response')
+        if(code==='existing')error='此瀏覽器已有一份答卷。已保留先前提交的選項，未重複計算。'
+      }
     }catch{
-      if(removing)error='未能確認撤回。請先保留收據，連線後重試。';
-      else{phase='pending';pendingView=true;copyOnly=false}
+      if(!cancelled&&stamp===revision)attempts++;
     }finally{
-      inFlight=false;render()
+      if(cancelled)return;
+      cancelPending=null;clearTimeout(slow);
+      const changed=stamp!==revision&&!confirmed;
+      inFlight=silent=false;
+      if(changed)pendingScreen();
+      if(confirmed||changed||!background)render();else paintRetry();
+      if(confirmed)attempts=0;
+      schedule()
     }
   }
   el.addEventListener('click',event=>{
@@ -339,30 +456,31 @@ const TrialFeedback = (() => {
     if(!control||control.disabled)return;
     const action=control.dataset.feedback;
     if(action==='close'){close();return}
+    if(action==='test'){probe();return}
+    if(action==='survey'){
+      testing=false;
+      try{history.replaceState(history.state,'','#feedback')}catch{}
+      load();pendingScreen();render();schedule(50);return
+    }
+    if(action==='confirm'&&silent){cancelPending?.()}
     if(inFlight)return;
     if(action==='demo'&&screenName==='home'){close();trial('tickets');return}
     if(action==='next'){advance();return}
-    if(action==='code'){advance(true);return}
-    if(action==='copy'){copyCode();return}
-    if(action==='retry'){transmit('answer');return}
+    if(action==='retry'){transmit(pendingRemoval()?'withdraw':'answer');return}
     if(action==='withdraw'){transmit('withdraw');return}
     if(action==='back'&&step>0){step--;saveDraft()}
-    if(action==='confirm')phase='confirm';
-    if(action==='cancel')phase=hasPending()?'pending':'thanks';
+    if(action==='confirm'){clearTimeout(retryTimer);phase='confirm'}
+    if(action==='cancel'){pendingScreen();schedule()}
     if(action==='restart')phase='';
-    if(action==='edit'){phase='';step=0;saveDraft()}
-    if(action==='purge'){
-      if(receipt&&!receipt.done){store({key:receipt.key,done:false});resetForm();phase='discarded';render();return}
-    }
     error='';render()
   });
   el.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();close();return}
     if(e.key!=='Tab')return;
-    const controls=[...el.querySelectorAll('button:not(:disabled), input:not(:disabled)')].filter(x=>x.type!=='radio'||x.checked||(!x.closest('fieldset').querySelector('input:checked')&&x.value==='0'));
+    const controls=[...el.querySelectorAll('button:not(:disabled), input:not(:disabled), summary')].filter(x=>x.type!=='radio'||x.checked||(!x.closest('fieldset').querySelector('input:checked')&&x.value==='0'));
     if(e.shiftKey&&document.activeElement===controls[0]){e.preventDefault();controls[controls.length-1]?.focus()}
     else if(!e.shiftKey&&document.activeElement===controls[controls.length-1]){e.preventDefault();controls[0].focus()}
   });
-  load();
-  return {entry,open,updateButtons,active:()=>!el.hidden};
+  if(!testing){load();schedule(500)}
+  return {entry,open,check:()=>open(true),updateButtons,active:()=>!el.hidden};
 })();

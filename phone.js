@@ -152,7 +152,7 @@ function useInstead(){
 }
 
 function privacy(){
- modal('圖片與日程由你掌握',`<p>只讀取你這次選取的圖片或貼上的文字。網站不會登入微信或 WhatsApp，也不會上傳原圖或辨識結果。快速辨識使用手機字體，不用另下載字庫。若讀不清，完整辨識會下載相應工具和字庫，手機可快取以供下次使用。圖片和辨識文字不會寫入該快取。</p><p>「重新開始」會清除本頁的圖片及日程。選用 Google 日曆會把該項的標題、時間、地點及你填寫的備註送交 Google。分享和下載的檔案也含日程資料，請自行保管。</p><p>日曆未授權此頁讀取儲存結果。請在手機日曆內確認，避免重複加入。</p><p>「試用回饋」自願填寫，草稿留在這個分頁。送出或取得答卷碼後，待交答案在本機保留 7 天，逾期再次開啟時清除。問卷只傳送選項、日期與隨機收據識別資料，不傳送相片、日程或通知文字。彙總結果用於產品改善及參賽研究。可私訊答卷碼給邀請人，對方會看見你的聊天身份。用原瀏覽器的收據可撤回，撤回後保留短期停用記錄以防舊碼重交。清除瀏覽器資料會遺失收據。</p><p class="small">完整辨識使用 <a href="./lens/NOTICE.txt" target="_blank" rel="noopener">Tesseract OCR 及其語言資料</a>。<a href="./lens/apache-2.0.txt" target="_blank" rel="noopener">Apache 2.0</a> · <a href="./lens/zlib-license.txt" target="_blank" rel="noopener">解壓縮程式授權</a> · <a href="./lucide.txt" target="_blank" rel="noopener">Lucide 圖示</a></p>${btn('close','知道了','solid wide')}`)
+ modal('圖片與日程由你掌握',`<p>只讀取你這次選取的圖片或貼上的文字。網站不會登入微信或 WhatsApp，也不會上傳原圖或辨識結果。快速辨識使用手機字體，不用另下載字庫。若讀不清，完整辨識會下載相應工具和字庫，手機可快取以供下次使用。圖片和辨識文字不會寫入該快取。</p><p>「重新開始」會清除本頁的圖片及日程。選用 Google 日曆會把該項的標題、時間、地點及你填寫的備註送交 Google。分享和下載的檔案也含日程資料，請自行保管。</p><p>日曆未授權此頁讀取儲存結果。請在手機日曆內確認，避免重複加入。</p><p>「試用回饋」自願填寫，草稿留在此分頁。點送出後，問卷只交回選項和隨機收據，後台按香港日期統計，不會收到相片、通知文字或日程。彙總結果用於改善產品及參賽研究。未確認收件時，答案在本機暫存，7 天內在本頁或同一瀏覽器再次開啟時自動重試。收到確認或過期後再開啟時會清除答案。可在原瀏覽器停止送出並撤回。撤回後保留短期停用記錄以防重交。清除瀏覽器資料會遺失收據和待交答案。</p><p class="small">完整辨識使用 <a href="./lens/NOTICE.txt" target="_blank" rel="noopener">Tesseract OCR 及其語言資料</a>。<a href="./lens/apache-2.0.txt" target="_blank" rel="noopener">Apache 2.0</a> · <a href="./lens/zlib-license.txt" target="_blank" rel="noopener">解壓縮程式授權</a> · <a href="./lucide.txt" target="_blank" rel="noopener">Lucide 圖示</a></p>${btn('close','知道了','solid wide')}`)
 }
 function language(){
  modal('通知主要用哪種語言？',`<p>選擇圖片中的主要語言，可提高日期及地點的辨識準確度。</p><div class="stack">${Object.keys(langs).map(k=>btn('language',(lang===k?ic('check'):'')+langs[k],lang===k?'ghost':'outline',k)).join('')}</div>${source?'<p class="small">選擇後會重新辨識，取代目前修改。</p>':''}`)
@@ -766,4 +766,5 @@ for(const id of ['cameraFile','albumFile']){
 document.addEventListener('paste',e=>{if(screenName!=='home'||dialog.open||TrialFeedback.active())return;const image=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(image){e.preventDefault();openPicture(image)}});
 if(location.hash==='#receipt')receiptDemo();else home();
 if(location.hash==='#feedback'&&location.protocol!=='file:')TrialFeedback.open();
+else if(location.hash==='#delivery-test'&&location.protocol!=='file:')TrialFeedback.check();
 // Use the installed fonts first. Request full OCR assets only when needed.
