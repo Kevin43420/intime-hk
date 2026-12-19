@@ -1,5 +1,5 @@
 'use strict';
-// Built into the public page. Only an explicit submit, withdrawal, retry of either, or connectivity test contacts the service.
+// Built into the public page. Only an explicit submit, withdrawal, retry of either, receipt check or connectivity test contacts the service.
 const TrialFeedback = (() => {
   const survey=__INTIME_SURVEY__;
   const target='https://intime-hk-survey.citrus-basil-0266.chatgpt.site/api/respond';
@@ -58,7 +58,7 @@ const TrialFeedback = (() => {
     const label=receipt?.done?'已交回饋':pendingRemoval()?'待撤回':automatic()?'待送出':hasPending()?'繼續交卷':'試用回饋';
     document.querySelectorAll('.trialHeader,.trialDock').forEach(b=>{if(b.lastChild?.nodeType===3)b.lastChild.nodeValue=label});
     document.querySelectorAll('.trialCard span').forEach(s=>s.textContent=label);
-    document.querySelectorAll('.trialCard small').forEach(s=>s.textContent=receipt?.done?'已確認收件':pendingRemoval()?'等待確認':automatic()?'連線後自動送出':hasPending()?'核對後送出':'匿名問卷 · 約 1 分鐘')
+    document.querySelectorAll('.trialCard small').forEach(s=>s.textContent=receipt?.done?'核對收件狀態':pendingRemoval()?'等待確認':automatic()?'連線後自動送出':hasPending()?'核對後送出':'匿名問卷 · 約 1 分鐘')
   }
   function store(v){
     receipt=v;saved=tabOnly=skipReload=false;revision++;
@@ -92,7 +92,7 @@ const TrialFeedback = (() => {
     store({key:receipt.key,done:false,expired:true});resetForm()
   }
   function pendingScreen(){
-    if(receipt?.done){phase='thanks';return}
+    if(receipt?.done){phase='stored';return}
     if(pendingRemoval()){phase='revoking';return}
     if(hasPending()){
       step=survey.steps.length-1;restore(receipt.answers);phase='pending';return
@@ -128,7 +128,7 @@ const TrialFeedback = (() => {
   }
   function open(checkOnly=false){
     if(!el.hidden)return;
-    testing=checkOnly===true;
+    testing=checkOnly===true||checkOnly==='status';
     if(!inFlight&&!testing){load();error='';pendingScreen();if(returned)phase=returned;if(returnedError)error=returnedError;returned=returnedError=''}
     demoLink=screenName==='home';
     origin=document.activeElement;oldY=window.scrollY;
@@ -136,7 +136,7 @@ const TrialFeedback = (() => {
     locked.forEach(([node])=>{node.setAttribute('inert','');node.setAttribute('aria-hidden','true')});
     document.documentElement.classList.add('trialOpen');el.hidden=false;
     try{history.pushState({intimeSurvey:true},'',location.href);pushed=true}catch{pushed=false}
-    if(testing)probe();else{render();schedule(100)}
+    if(checkOnly==='status')verify();else if(testing)probe();else{render();schedule(100)}
   }
   function close(fromHistory=false){
     if(el.hidden)return;
@@ -148,19 +148,22 @@ const TrialFeedback = (() => {
     if(origin?.isConnected)origin.focus({preventScroll:true});
     window.scrollTo(0,oldY);
     if(pushed&&!fromHistory&&history.state?.intimeSurvey)history.back();
-    pushed=false;testing=false;testId++;schedule()
+    pushed=false;testing=readOnlyPage;testId++;cancelLookup?.();cancelLookup=null;lookupKey='';schedule()
   }
   window.addEventListener('popstate',()=>{if(!el.hidden)close(true)});
   window.addEventListener('storage',e=>{
     if((e.key!==null&&e.key!==storageKey)||skipReload)return;
-    const before=revision;
+    const before=revision,wasPending=hasPending();
     load();updateButtons();
+    if(testing&&phase.startsWith('lookup')&&lookupKey!==receipt?.key&&before!==revision&&!el.hidden){
+      testId++;cancelLookup?.();cancelLookup=null;phase='lookupchanged';render();return
+    }
     if(before===revision||testing)return;
     pageLock=false;
     cancelPending?.();
     if(!el.hidden){
       if(receipt?.done||pendingRemoval()||!receipt)resetForm();
-      pendingScreen();render()
+      pendingScreen();if(wasPending&&receipt?.done)phase='thanks';render()
     }
     schedule(2000)
   });
@@ -178,7 +181,9 @@ const TrialFeedback = (() => {
     const closeBtn='<button type="button" data-feedback="close" aria-label="關閉問卷">'+ic('close')+'</button>';
     const notice='<p role="alert" id="tfError" '+(error?'':'hidden')+'>'+error+'</p>';
     let body='',actions='',count='',progress='';
-    if(phase==='pending'||phase==='revoking'){
+    if(phase.startsWith('lookup')){
+      [body,actions]=lookupView()
+    }else if(phase==='pending'||phase==='revoking'){
       if(inFlight&&!silent){
         const msg=phase==='pending'?'正在確認收件…':'正在確認撤回…';
         body='<div class="tfResult"><div class="tfSymbol">'+icon('RefreshCw',32)+'</div><h2 id="trialTitle" tabindex="-1" role="status">'+msg+'</h2><p>'+(saved?'你可以繼續使用趕得切，連線中斷時會自動重試。':'請保留這個頁面，連線中斷時會自動重試。')+'</p></div>';
@@ -199,10 +204,20 @@ const TrialFeedback = (() => {
         symbol=ic('info');heading='請返回原問卷頁面';
         copy='這個分頁沒有相符的收據，無法核對提交結果。請在原來的微信頁面查看，暫時不用重填。';
         actions=button('close','返回趕得切','tfMain')
-      }else if(phase==='thanks'){
-        heading='已收到你的回饋';
-        copy='謝謝你試用「趕得切」。這份問卷已計入統計。'+(saved?'如需撤回，可在同一瀏覽器重新開啟問卷。':'瀏覽器未能長期保存收據。要撤回答卷，請在離開本頁前操作。');
-        actions=button('close','返回趕得切','tfMain')+button('confirm','撤回這份答卷','tfLink')
+      }else if(phase==='stored'||phase==='thanks'){
+        const stored=phase==='stored',repeat=receipt?.result==='duplicate'||receipt?.result==='existing';
+        if(stored){
+          heading='本機已保存收據';symbol=ic('info');
+          copy='這是上次交卷的收據。你可以向後台核對這份答卷是否仍在統計內，無需再次送出。'
+        }else if(repeat){
+          heading='這份答卷已收過';
+          copy='後台已經有這份答卷，保留首次收到的選項。這次沒有增加問卷份數。'
+        }else{
+          heading='已收到你的回饋';
+          copy='謝謝你試用「趕得切」。這份問卷已計入統計。'+(saved?'可在同一瀏覽器核對或撤回。':'瀏覽器未能長期保存收據，如需撤回請在離開本頁前操作。')
+        }
+        actions=button('verify','核對收件狀態','tfMain')+
+          '<div class="tfPair">'+button('close','返回趕得切','tfLink')+button('confirm','撤回這份答卷','tfLink')+'</div>'
       }else if(phase==='confirm'){
         symbol=ic('info');
         heading=hasPending()?'停止送出並撤回？':'要撤回答卷嗎？';
@@ -272,7 +287,8 @@ const TrialFeedback = (() => {
   // Only the expected acknowledgement for this operation can change the receipt.
   // Both POSTs have the same body key. A native form can succeed even when
   // the host web view refuses to let JavaScript read a cross-origin response.
-  const codes={check:{ready:200},answer:{recorded:200,existing:409,revoked:410},withdraw:{withdrawn:200}};
+  const codes={check:{ready:200},status:{counted:200,imported:200,absent:200,cancelled:200},
+    answer:{recorded:200,duplicate:200,existing:409,revoked:410},withdraw:{withdrawn:200}};
   function formDelivery(body,op,done,failed){
     const attempt=randomKey().slice(0,32);
     const frame=document.createElement('iframe');
@@ -357,7 +373,8 @@ const TrialFeedback = (() => {
       }catch{directError()}
     })
   }
-  let silent=false,cancelPending=null,testing=location.hash==='#delivery-test',testId=0;
+  const readOnlyPage=location.hash==='#verify';
+  let silent=false,cancelPending=null,testing=readOnlyPage||location.hash==='#delivery-test',testId=0;
   // Open a real browser document only on a deliberate tap. A bound one-time
   // attempt identifies the redirect; choice values and the key are POST-only.
   let returned='',returnedError='',pageLock=false;
@@ -369,11 +386,23 @@ const TrialFeedback = (() => {
     cancelPending?.();clearTimeout(retryTimer);
     const op=pendingRemoval()?'withdraw':'answer';
     const packet={version:survey.version,op,key:receipt.key};
-    if(op==='answer')packet.answers=receipt.answers;
+    if(op==='answer'){packet.answers=receipt.answers;packet.detail=1}
     const attempt=randomKey().slice(0,32);
     const pass={attempt,op,expires:Date.now()+10*60000};
     store({...receipt,pass});
     if(!saved){render();schedule();return}
+    try{
+      pageLock=attempt;
+      sendWindow(packet,attempt);
+      const option=get('[data-feedback="page"]');if(option)option.disabled=true;
+      setHint('正在等候收件頁回覆。如新頁未能開啟，請留在這裏，切換網絡後會自動重試。')
+    }catch{setHint('未能開啟新頁。請留在這裏，切換網絡後會自動重試。')}
+    finally{
+      setTimeout(()=>{if(pageLock!==attempt)return;pageLock=false;const option=get('[data-feedback="page"]');if(option)option.disabled=false},3500);
+      schedule(12000)
+    }
+  }
+  function sendWindow(packet,attempt){
     const form=document.createElement('form');
     form.action=target.replace('/api/respond','/api/submit');
     form.method='post';form.target='_blank';form.rel='noopener';form.hidden=true;
@@ -387,15 +416,10 @@ const TrialFeedback = (() => {
       // Safari sends Origin: null for a non-CORS form under no-referrer.
       // Apply origin only to this one navigation to our fixed receiver.
       if(meta)meta.content='origin';
-      pageLock=attempt;form.submit();
-      const option=get('[data-feedback="page"]');if(option)option.disabled=true;
-      setHint('正在等候收件頁回覆。如新頁未能開啟，請留在這裏，切換網絡後會自動重試。')
-    }catch{setHint('未能開啟新頁。請留在這裏，切換網絡後會自動重試。')}
-    finally{
+      form.submit();
+    }finally{
       if(meta)meta.content=prior;
-      form.remove();
-      setTimeout(()=>{if(pageLock!==attempt)return;pageLock=false;const option=get('[data-feedback="page"]');if(option)option.disabled=false},3500);
-      schedule(12000)
+      form.remove()
     }
   }
   function takeReturn(){
@@ -415,7 +439,7 @@ const TrialFeedback = (() => {
     if(code==='withdrawn'||code==='revoked'){
       store(null);resetForm();returned='removed'
     }else{
-      store({key:receipt.key,done:true});resetForm();returned='thanks';
+      store({key:receipt.key,done:true,result:code});resetForm();returned='thanks';
       if(code==='existing')returnedError='已保留先前的選項，同一份答卷只計一次。'
     }
   }
@@ -464,6 +488,56 @@ const TrialFeedback = (() => {
       lastResult=result;
     }
     setHint(result)
+  }
+  // The receipt lookup never replays a submission or includes any choices.
+  let lookupKey='',cancelLookup=null;
+  function verify(){
+    if(inFlight)return;
+    cancelLookup?.();cancelLookup=null;
+    testing=true;clearTimeout(retryTimer);error='';
+    const id=++testId;
+    load();updateButtons();
+    lookupKey=validKey(receipt)?receipt.key:'';
+    if(!lookupKey){phase='lookuplocal';render();return}
+    phase='lookupwait';render();
+    const finish=code=>{
+      if(id!==testId||el.hidden||phase!=='lookupwait')return;
+      cancelLookup=null;load();
+      phase=receipt?.key===lookupKey?'lookup'+code:'lookupchanged';
+      render()
+    };
+    send({op:'status',version:survey.version,key:lookupKey},cancel=>{cancelLookup=cancel})
+      .then(code=>finish(code),()=>finish('offline'))
+  }
+  function lookupWindow(){
+    load();
+    if(!lookupKey||receipt?.key!==lookupKey){phase='lookupchanged';render();return}
+    try{
+      sendWindow({op:'status',version:survey.version,key:lookupKey},randomKey().slice(0,32));
+      warn('請在新頁查看核對結果。核對不會增加問卷份數。')
+    }catch{warn('未能開啟新頁，請在此頁再核對。')}
+  }
+  function lookupView(){
+    const found=phase==='lookupcounted'||phase==='lookupimported';
+    const waiting=phase==='lookupwait';
+    const texts={
+      lookupwait:['正在核對收件…','只會使用本機的匿名收據，不會重新送出答案。'],
+      lookupcounted:['已核實，答卷已計入統計','後台找到了與本機收據相符的答卷。首次收件方式為直接送出，同一份只計一次。'],
+      lookupimported:['已核實，答卷已計入統計','後台找到了相符的答卷。首次收件方式為匯入，之後再送出也只計一次。'],
+      lookupcancelled:['這份答卷已撤回','後台已確認撤回，這份答卷目前沒有計入統計。'],
+      lookupabsent:['未找到相符的答卷','收件服務已回覆，目前沒有與這張收據相符的答卷。如剛剛送出，請稍後再核對。'],
+      lookuplocal:['此處沒有收據','請用填寫問卷時的手機和瀏覽器開啟。若當時用微信掃碼，請回到同一部手機的微信核對。'],
+      lookupchanged:['本機收據已變更','請再次核對最新的收據。'],
+      lookupoffline:['暫時無法核實','未能收到後台回覆。可在新頁核對，或切換網絡再試。']
+    };
+    const [heading,copy]=texts[phase]||texts.lookupoffline;
+    const symbol=waiting?icon('RefreshCw',32):found?ic('check'):ic('info');
+    const close=button('close','返回趕得切',found||phase==='lookuplocal'?'tfMain':'tfLink');
+    const page=waiting||phase==='lookupoffline'?button('verifyPage','在新頁核對',waiting?'tfLink':'tfMain'):'';
+    const again=found||waiting||phase==='lookuplocal'?'':button('verify','再核對一次',page?'tfLink':'tfMain');
+    const body='<div class="tfResult"><div class="tfSymbol">'+symbol+'</div><h2 tabindex="-1" role="status" id="trialTitle">'+heading+'</h2><p>'+copy+'</p>'+
+      (found?'<p class="tfWait">本次核對不會送出或更改答案。</p>':'')+'</div>';
+    return [body,page+again+close]
   }
   function probe(){
     phase='testing';error='';render();
@@ -532,7 +606,7 @@ const TrialFeedback = (() => {
     }
     if(removing)resetForm();else clearDraft();
     const payload={version:survey.version,op,key};
-    if(!removing)payload.answers=answers;
+    if(!removing){payload.answers=answers;payload.detail=1}
     phase=removing?'revoking':'pending';
     const stamp=revision;
     inFlight=true;silent=background;error='';
@@ -552,7 +626,7 @@ const TrialFeedback = (() => {
       if(code==='withdrawn'||code==='revoked'){
         store(null);resetForm();phase='removed'
       }else{
-        store({key,done:true});resetForm();phase='thanks';
+        store({key,done:true,result:code});resetForm();phase='thanks';
         if(code==='existing')error='此瀏覽器已有一份答卷。已保留先前提交的選項，未重複計算。'
       }
     }catch{
@@ -574,6 +648,8 @@ const TrialFeedback = (() => {
     if(!control||control.disabled)return;
     const action=control.dataset.feedback;
     if(action==='close'){close();return}
+    if(action==='verify'){verify();return}
+    if(action==='verifyPage'){lookupWindow();return}
     if(action==='test'){probe();return}
     if(action==='survey'){
       testing=false;
@@ -601,5 +677,5 @@ const TrialFeedback = (() => {
     else if(!e.shiftKey&&document.activeElement===controls[controls.length-1]){e.preventDefault();controls[0].focus()}
   });
   if(!testing){load();takeReturn();schedule(500)}
-  return {entry,open,check:()=>open(true),updateButtons,active:()=>!el.hidden};
+  return {entry,open,check:()=>open(true),verify:()=>open('status'),updateButtons,active:()=>!el.hidden};
 })();

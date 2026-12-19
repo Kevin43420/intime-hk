@@ -767,4 +767,5 @@ document.addEventListener('paste',e=>{if(screenName!=='home'||dialog.open||Trial
 if(location.hash==='#receipt')receiptDemo();else home();
 if(location.hash==='#feedback'&&location.protocol!=='file:')TrialFeedback.open();
 else if(location.hash==='#delivery-test'&&location.protocol!=='file:')TrialFeedback.check();
+else if(location.hash==='#verify'&&location.protocol!=='file:')TrialFeedback.verify();
 // Use the installed fonts first. Request full OCR assets only when needed.
