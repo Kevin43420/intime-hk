@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const D=16, stride=D*D;
-  const alphabet='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz:/-.,()&';
+  const alphabet='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz:/-.,()&ﬁﬂ';
   const han=s=>/[\u3400-\u9fff]/.test(s);
   const fonts={han:'"PingFang SC","Noto Sans CJK SC",sans-serif',latin:'Arial,sans-serif'};
   let common;
@@ -317,7 +317,7 @@
       last=ch;
     }
     if(latin){
-      text=text.replace(/\b([12])[oO](?=\d{2}\b)/g,(_,y)=>y+'0')
+      text=text.normalize('NFKC').replace(/!(?=[a-z])/g,'i').replace(/\b([12])[oO](?=\d{2}\b)/g,(_,y)=>y+'0')
         .replace(/\b(\d{1,2}:\d) (?=\d(?:\s*[ap]\.?m\.?)?\b)/gi,'$1')
         .replace(/\b(20) (?=\d{2}(?:\s|$))/g,'$1');
     }
@@ -343,7 +343,7 @@
   }
   // Reattach wrapped calendar values *within* a block only. Do not join an
   // ordinary chat timestamp to a separate message, or fuse adjacent cards.
-  function reflow(part){
+  function reflow(part,latin){
     const result=[];
     for(const item of part){
       const last=result[result.length-1],s=item.text;
@@ -352,12 +352,15 @@
       const dateBreak=/(?:\d年\d{0,2}|\d月\d{0,2}|20\d{2}|\d{1,2})$/.test(p)&&/^(?:年|月|日|[號号]|\d{1,2}[年月日号號])/.test(s);
       const clockBreak=/(?:\d{1,2}月\d{1,2}[日号號]?|\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|(?:時[間间]|截止|日期|限期)[:：]?)$/.test(p)&&/^(?:[上下]午|晚上|早上)?\d{1,2}[:時时點点]\d{0,2}/.test(s);
       const unitBreak=/[上下]$/.test(p)&&/^午/.test(s)||/\d[:：]\d?$/.test(p)&&/^\d{1,2}(?:\D|$)/.test(s);
+      const continuation=latin&&!/[.!?;]$/.test(p)&&
+        (/^(?:[ap]\.?m\.?\b|20\d\d\b|on \d|at \d|cancel(?:l?ed)?\b|(?:is|was|has|are) (?:still|cancel|due)|(?:by|before|after) \d)/i.test(s)||
+         /\b(?:the|for|on|by|is|has been|from|until|before|at|to|of|still)$/i.test(p));
       const wrapped=last.inColumn&&item.inColumn&&!/[。!.?？;]$/.test(p)&&
         (!/\d{1,2}[:時时點点]\d/.test(p)||/^(?:前|後|后|改[為为至]|[上下午]|[時时分])/i.test(s))&&
         !/(?:20\d{2}[年./-]|\d{1,2}月\d{1,2})/.test(s)&&
         !/^(?:集合|[發发繳缴]單|[報报]名|地[點点]|[會会][員员]|公開|提交|交件|[會会][議议]時[間间])/.test(s);
-      if(!dateBreak&&!clockBreak&&!unitBreak&&!wrapped){result.push(item);continue}
-      const space=clockBreak||/[a-z]$/i.test(p)&&/^[a-z]/i.test(s);
+      if(!continuation&&!dateBreak&&!clockBreak&&!unitBreak&&!wrapped){result.push(item);continue}
+      const space=continuation||clockBreak||/[a-z]$/i.test(p)&&/^[a-z]/i.test(s);
       last.text+= (space?' ':'')+s;
       last.confidence=Math.min(last.confidence,item.confidence);
       last.digits+=item.digits;last.minDigit=Math.min(last.minDigit,item.minDigit);
@@ -468,7 +471,7 @@
           const row=readRow(im,band.t,band.b,lang==='eng'?'latin':'plain',debug,l,r);
           if(row)part.push({...row,inColumn:cuts.length>2});
         }
-        lines.push(...reflow(part));
+        lines.push(...reflow(part,lang==='eng'));
       }
     }
     return lines;
@@ -520,9 +523,15 @@
       const s=primary.text;
       if(/[\u3400-\u9fff]{2}|[年月日時时點点]/.test(s))return;
       const n=(s.match(/[A-Za-z]/g)||[]).length;
-      if(n<8||n<8*(s.match(/[\u3400-\u9fff]/g)||[]).length)return;
+      if(n<8||n<5*(s.match(/[\u3400-\u9fff]/g)||[]).length)return;
       const latin=get('eng');
       if(!latin||latin.confidence<primary.confidence+2)return;
+      // With strong Latin evidence prefer intact AM/PM, verbs and names.
+      // Require the same visible clock values and no CJK date or phrase.
+      const clocks=t=>(t.match(/\d{1,2}:\d{2}/g)||[]).sort().join();
+      if(latin.confidence>=primary.confidence+5&&clocks(s)&&clocks(s)===clocks(latin.text)&&
+         /\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(latin.text)&&
+         /[a-z][\u3400-\u9fff]|[\u3400-\u9fff][a-z]/i.test(s))return latin;
       // Never discard a date or a pending action from a mixed notice.
       const events=text=>parser.build(text).events;
       const other=events(latin.text);

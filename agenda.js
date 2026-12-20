@@ -103,12 +103,16 @@ function roleOf(key,s){
 
 
 // Narrow screenshots can break a year or a rescheduling phrase at the edge.
-// Rejoin only structured dates, clock units and explicit move cues. Ordinary
+// Rejoin structured dates, times, actions and explicit change cues. Ordinary
 // line breaks still delimit unrelated notices and contact details.
 function restoreCalendarLines(input){
  if(!/[\r\n]/.test(input)||input.length>24000)return input;
  const full=/(^|[^\d])2\s{0,4}0\s{0,4}\d\s{0,4}\d\s{0,4}(?:年\s{0,4}\d(?:\s{0,4}\d)?\s{0,4}月\s{0,4}\d(?:\s{0,4}\d)?\s{0,4}[日号號]|[./-]\s{0,4}\d(?:\s{0,4}\d)?\s{0,4}[./-]\s{0,4}(?:0[ \t]*\n[ \t]*[1-9](?![.:：/時时點点])|[1-3][ \t]*\n[ \t]*\d(?=[日号號]|[ \t]*(?:[上下]午|早上|晚上|\d{1,2}[:：]\d\d))|\d{1,2})(?!\d))/g;
  return input.replace(/\r\n?/g,'\n')
+   // Keep the verb and its object on the same side of a date boundary.
+   .replace(/(取)[ \t]*\n[ \t]*(?=[消銷销])/g,'$1')
+   .replace(/(回)[ \t]*\n[ \t]*(?=[條条執执])/g,'$1')
+   .replace(/(交回|交[還还]|[簽签]妥|[遞递]交|提交|填妥|[時时]前|:\d\d前)[ \t]*\n[ \t]*(?=(?:交回|提交|交)?(?:回[條条執执]|[報报][價价][單单]|[報报]名表|作品|提案|建[議议][書书]))/g,'$1')
    .replace(full,(m,prefix)=>prefix+m.slice(prefix.length).replace(/[ \t]*\n[ \t]*/g,''))
    .replace(/(改|延|調整|调整)[ \t]*\n[ \t]*(?=[至到為为成][：: ]*(?:\d|[上下]午|早上|晚上))/g,'$1')
    .replace(/((?:改[至到為为成]|延至|調整至|调整至|moved to|rescheduled to)[：: ]*)\n[ \t]*(?=(?:20\d\d[年./-]|\d{1,2}月|\d{1,2}[:時时點点]|[上下]午|早上|晚上))/gi,'$1')
@@ -456,7 +460,7 @@ function prioritizeRace(items,text,info,registered){
 }
 
 function build(input,opts={}){
- input=restoreCalendarLines(String(input||'').slice(0,24000));
+ input=restoreCalendarLines(String(input||'').slice(0,24000).replace(/([\u3400-\u9fff])[ \t]*\.[ \t]*(?=[\u3400-\u9fff])/g,'$1。'));
  const now=opts.now||hkNow(),today=opts.today||now.slice(0,10);
  const poster=posterPlan(input,today);
  if(poster)return poster;
@@ -478,7 +482,7 @@ function build(input,opts={}){
    warnings.push(...original.warnings.filter(w=>!candidates.some(a=>a.warning?.includes(w))));
  }
  if(key==='family')for(const e of candidates){
-   if(e.role==='trip'&&/集合/.test(e.quote)&&/^(?:活動提醒|活動|集合時間)$/.test(e.title))e.title='活動集合'
+   if(e.role==='trip'&&/集合/.test(e.quote)&&/^(?:活動提醒|活動|集合時間|家[長长]通告|學校通告|学校通告)$/.test(e.title))e.title='活動集合'
  }
  if(key==='contest'){
    for(const x of candidates){
