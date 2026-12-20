@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f9f5">
+<meta name="description" content="86 秒看看趕得切怎樣從一張通知找出開票、改期和交件時間，核對後加入手機日曆。免登入。">
+<meta name="referrer" content="no-referrer">
+<title>趕得切 In Time HK · 產品演示</title>
+<link rel="icon" href="../icon.png">
+<style>
+:root{color-scheme:light;--ink:#0b3e37;--pine:#0b594c;--muted:#516b62;--line:#d6e3db;--cream:#f6f9f5;--apple:#daf580}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:17px/1.58 -apple-system,BlinkMacSystemFont,"PingFang HK","Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%}a{color:var(--pine);text-underline-offset:4px}main{width:min(100% - 42px,1060px);margin:auto;padding:calc(22px + env(safe-area-inset-top)) 0 calc(50px + env(safe-area-inset-bottom))}nav,nav a.brand,.meta,.below{display:flex;align-items:center;gap:12px;justify-content:space-between}.brand,.act{text-decoration:none}.brand{font-size:26px;font-weight:800;color:var(--ink);line-height:1;white-space:nowrap}.brand img{height:40px;width:40px}.brand span{font-size:13px;letter-spacing:.08em;color:var(--pine)}.act{background:var(--ink);color:#fff;min-height:44px;display:inline-flex;align-items:center;padding:9px 21px;border-radius:15px;font-weight:650;gap:10px}.act svg{height:1em;width:1em}h1{margin:0;line-height:1.2;font-size:clamp(25px,3vw,35px);letter-spacing:-.025em}.meta{margin:34px 0 19px;gap:8px}.meta small,.below span{font-size:15px;color:var(--muted)}.screen{background:#0a423b;overflow:hidden;border-radius:20px;aspect-ratio:16/9;box-shadow:0 13px 34px #092e2412}video{display:block;width:100%;height:100%;aspect-ratio:16/9}.below{margin:14px 0 20px;font-size:15px}.below a{padding-block:6px}h2{margin:27px 0 12px;font-size:21px}.list{display:grid;grid-template-columns:1fr 1fr;gap:0 38px}button{position:relative;display:flex;align-items:center;width:100%;min-height:73px;font:inherit;color:var(--ink);text-align:left;gap:18px;border:0;background:none;border-top:1px solid var(--line);cursor:pointer;padding:12px 1px}button b{font-size:16px;font-variant-numeric:tabular-nums;color:var(--pine)}button strong{font-size:18px}button small{display:block;color:var(--muted);font-size:15px}button svg{width:24px;height:24px;margin-left:auto;color:var(--pine);flex:none}button[aria-current=true] b{color:#b7371b}button[aria-current=true] strong{color:var(--pine)}button:hover strong,a:hover{text-decoration:underline}details{margin-top:20px;color:var(--muted);border-top:1px solid var(--line)}summary{cursor:pointer;padding-top:20px;font-weight:600;color:var(--pine)}details p{max-width:46em}#fail{margin:12px 0;color:#982c11;font-weight:600}:focus-visible{outline:3px solid #e65923;outline-offset:4px}#go{display:none}
+@media(max-width:700px){main{width:calc(100% - 36px)}.brand{font-size:23px}nav a.brand{gap:7px}.brand img{width:34px;height:34px}.brand span{font-size:10px}.act{font-size:15px;gap:5px;padding:7px 13px;min-height:42px}.meta{margin:28px 0 17px}.meta small,.below span,.below a{font-size:13px}.screen{border-radius:13px}.list{display:block}.below{gap:6px;margin-top:10px}.list button{gap:15px;min-height:76px}h2{margin:20px 0 11px}#go{display:flex;margin-top:24px;justify-content:center;font-size:18px;min-height:52px}.list small{font-size:14px}.list strong{font-size:17px}}
+@media(max-width:385px){.brand span{display:none}.meta{align-items:flex-end}.meta small{font-size:12px}h1{font-size:23px}.below{flex-wrap:wrap}.list button{gap:10px}.list small{font-size:13px}}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="趕得切">
+ <a class="brand" href="../"><img src="../icon.png" alt="">趕得切 <span>IN TIME HK</span></a>
+ <a class="act" href="../">立即試用<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><path d="M4 12h15m-7-7 7 7-7 7"/></svg></a>
+</nav>
+<div class="meta"><h1>產品演示</h1><small>1 分 26 秒　繁中配英文字幕</small></div>
+<div class="screen" id="film">
+ <video id="v" controls playsinline webkit-playsinline preload="metadata" x5-playsinline poster="cover.jpg" aria-label="趕得切功能演示，模擬通知與實際操作">
+  <source src="InTimeHK_Demo.mp4" type="video/mp4">
+  <track src="zh-Hant.vtt" kind="subtitles" srclang="zh-Hant" label="繁體中文">
+  <track src="en.vtt" kind="subtitles" srclang="en" label="English">
+  <a href="InTimeHK_Demo.mp4">開啟 MP4 影片</a>
+ </video>
+</div>
+<p id="fail" role="alert" hidden>目前未能播放。請直接開啟 MP4，或展開下方的文字版。</p>
+<div class="below"><span>模擬通知，免登入試用</span><a href="InTimeHK_Demo.mp4">直接開啟 MP4</a></div>
+<section aria-label="選擇章節" hidden id="chapters">
+<h2>跳到想看的情境</h2>
+<div class="list">
+<button data-at="4"><b>00:04</b><span><strong>演唱會開票</strong><small>分清預售、公開發售和演出時間</small></span></button>
+<button data-at="40"><b>00:40</b><span><strong>客戶改期</strong><small>會議改期，報價期限照舊</small></span></button>
+<button data-at="54"><b>00:54</b><span><strong>比賽與申請</strong><small>預留取編號所需的工作日</small></span></button>
+<button data-at="64"><b>01:04</b><span><strong>報名確認信</strong><small>略過已完成的事項，只提醒交件</small></span></button>
+</div></section>
+<details><summary>閱讀演示文字版</summary>
+<p>從手機相簿選擇售票公告。海風音樂會在 3 月 6 日演出，會員 2 月 10 日可優先訂票，公眾則可於 2 月 12 日上午 10 時買票。趕得切先勾選公開發售。選擇提前半小時提醒，即上午 9 時 30 分。</p>
+<p>開票那一行沒有年份，系統先請用戶核對推算的 2027 年。確認後可下載 .ics 或開啟 Google 日曆，最後要在自己的日曆確認儲存和提醒。</p>
+<p>客戶把會議由下午 3 時改到 4 時半，但報價仍在下午 2 時前提交。若客戶只是提供兩個時段，系統會等你選定一個。趕得切不會代你向客戶發訊息。</p>
+<p>如 3 月 15 日交件時必須有申請編號，申領需時 3 個工作日，系統會推算最遲在 3 月 10 日報名，建議多留一天，以主辦方實際安排為準。</p>
+<p>收到另一封確認信後，已完成的報名不再提醒。用戶可以選擇是否另加檢查要求、寫初稿和核對附件的提醒。請在首頁點「試試報名確認信」親自操作。</p>
+</details>
+<a class="act" id="go" href="../">開啟趕得切試用</a>
+</main>
+<script>
+const v=document.getElementById('v'),items=[...document.querySelectorAll('button[data-at]')],fail=document.getElementById('fail');
+function fallback(){fail.hidden=false}
+v.addEventListener('error',fallback);v.querySelector('source').addEventListener('error',fallback);v.addEventListener('playing',()=>fail.hidden=true);
+items.forEach(b=>{b.insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m8 5 10 7-10 7z"/></svg>');
+b.addEventListener('click',()=>{const when=Number(b.dataset.at);const seek=()=>v.currentTime=when;if(v.readyState)seek();else v.addEventListener('loadedmetadata',seek,{once:true});const playing=v.play();if(playing)playing.catch(()=>{if(v.error)fallback()});if(v.getBoundingClientRect().top<0)document.getElementById('film').scrollIntoView({block:'center'})})});
+v.addEventListener('timeupdate',()=>{const t=v.currentTime;items.forEach((b,i)=>{if(t>=Number(b.dataset.at)&&t<(Number(items[i+1]?.dataset.at)||74))b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')})});
+document.getElementById('chapters').hidden=false;
+</script></body></html>
