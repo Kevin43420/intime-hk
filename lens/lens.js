@@ -354,7 +354,7 @@
       }
       function finish(result){
         if(job.dead)return;
-        phase='plan';emit(1);end(null,{text:result.text,confidence:result.confidence});
+        phase='plan';emit(1);end(null,{text:result.text,confidence:result.confidence,columns:job.columns});
       }
       async function perform(){
         download();
@@ -381,6 +381,8 @@
         await delay(20);
         if(job.dead)return;
         const packet={...pixels(canvas,!worker||light),code:codes[lang],wasm,data};
+        try { self.QuickReader?.repack?.(packet) } catch { /* keep original page layout */ }
+        job.columns=!!packet.columns;
         sent=true;
         if(worker){
           worker.onerror=e=>{e.preventDefault();end(fail('init'))};

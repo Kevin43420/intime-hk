@@ -221,8 +221,8 @@
     }
     return top;
   }
-  function readRow(im,y0,y1,kind='plain',debug=false){
-    let runs=segments(im,y0,y1).filter(q=>q.ink>=3);
+  function readRow(im,y0,y1,kind='plain',debug=false,x0=0,x1=im.w){
+    let runs=segments(im,y0,y1,x0,x1).filter(q=>q.ink>=3);
     if(!runs.length||runs.length>140)return;
     const H=percentile(runs.filter(q=>q.h>=(y1-y0)*.52).map(q=>q.h),.78);
     if(H<9||y1-y0>H*1.72)return;
@@ -294,11 +294,19 @@
           }
         }
       }
-      letters.push({...cand,l:start,r:box.r,y:box.t,h:box.h,...(debug?{a:alts.slice(0,6).map(o=>o.s+Math.round(o.score*100)).join('/')}:{})});
+      // Treat a classifier as possible only when its visual match is
+      // already very close. Do not substitute or guess a number.
+      const unit=han(cand.s)&&/\d/.test(letters[letters.length-1]?.s||'')?
+        alts.find(v=>/^[個个]$/.test(v.s)&&v.score>=.68&&v.score>=cand.score-.06):null;
+      letters.push({...cand,unit,l:start,r:box.r,y:box.t,h:box.h,...(debug?{a:alts.slice(0,6).map(o=>o.s+Math.round(o.score*100)).join('/')}:{})});
       i=end+1;
     }
     let text='',sum=0,minDigit=1,digits=0,last;
-    for(const ch of letters){
+    for(let i=0;i<letters.length;i++){
+      const ch=letters[i];
+      if(ch.unit&&letters[i+1]?.s==='工'&&letters[i+2]?.s==='作'&&/[日天]/.test(letters[i+3]?.s||'')){
+        ch.s=ch.unit.s;ch.score=ch.unit.score;
+      }
       if(last){
         const gap=(ch.l-last.r)/H;
         if(gap>(latin?.32:kind==='title'?.28:.48)&&ch.s!==':'&&last.s!==':')text+=' ';
@@ -315,25 +323,157 @@
     }
     return {text:text.trim(),confidence:Math.round(sum*100/Math.max(1,letters.length)),minDigit,digits,H,...(debug?{letters}:{})}
   }
-  function simpleLines(gray,w,h,lang,debug=false){
-    const im=fromGray(gray,w,h,32,203);
-    const lines=[];
-    let start=-1;
-    for(let y=0;y<=h;y++){
+  // Find whitespace that stays clear through an entire text block. Treat
+  // it as a column boundary only if there is substantial text on both sides.
+  // Scale thresholds by the median letter height, not a phone resolution.
+  function gutters(group){
+    const em=percentile(group.map(r=>r.b-r.t),.5);
+    const ink=group.flatMap(r=>r.ink).sort((a,b)=>a.l-b.l);
+    const gaps=[];
+    let right=ink[0].r,first=ink[0].l,last=ink.reduce((n,q)=>Math.max(n,q.r),0);
+    for(const q of ink){
+      if(q.l-right>=1.12*em&&right-first>=1.12*em&&last-q.l>=1.12*em){
+        const x=(right+q.l)>>1;
+        const across=group.filter(r=>r.ink[0].l<x&&r.ink[r.ink.length-1].r>x).length;
+        if(across && (group.length>1||q.l-right>=1.7*em))gaps.push(x)
+      }
+      right=Math.max(q.r,right);
+    }
+    return gaps.length<=4?gaps:[];
+  }
+  // Reattach wrapped calendar values *within* a block only. Do not join an
+  // ordinary chat timestamp to a separate message, or fuse adjacent cards.
+  function reflow(part){
+    const result=[];
+    for(const item of part){
+      const last=result[result.length-1],s=item.text;
+      if(!last||!s||item.confidence<68||last.confidence<68){result.push(item);continue}
+      const p=last.text;
+      const dateBreak=/(?:\d年\d{0,2}|\d月\d{0,2}|20\d{2}|\d{1,2})$/.test(p)&&/^(?:年|月|日|[號号]|\d{1,2}[年月日号號])/.test(s);
+      const clockBreak=/(?:\d{1,2}月\d{1,2}[日号號]?|\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|(?:時[間间]|截止|日期|限期)[:：]?)$/.test(p)&&/^(?:[上下]午|晚上|早上)?\d{1,2}[:時时點点]\d{0,2}/.test(s);
+      const unitBreak=/[上下]$/.test(p)&&/^午/.test(s)||/\d[:：]\d?$/.test(p)&&/^\d{1,2}(?:\D|$)/.test(s);
+      const wrapped=last.inColumn&&item.inColumn&&!/[。!.?？;]$/.test(p)&&
+        (!/\d{1,2}[:時时點点]\d/.test(p)||/^(?:前|後|后|改[為为至]|[上下午]|[時时分])/i.test(s))&&
+        !/(?:20\d{2}[年./-]|\d{1,2}月\d{1,2})/.test(s)&&
+        !/^(?:集合|[發发繳缴]單|[報报]名|地[點点]|[會会][員员]|公開|提交|交件|[會会][議议]時[間间])/.test(s);
+      if(!dateBreak&&!clockBreak&&!unitBreak&&!wrapped){result.push(item);continue}
+      const space=clockBreak||/[a-z]$/i.test(p)&&/^[a-z]/i.test(s);
+      last.text+= (space?' ':'')+s;
+      last.confidence=Math.min(last.confidence,item.confidence);
+      last.digits+=item.digits;last.minDigit=Math.min(last.minDigit,item.minDigit);
+    }
+    return result;
+  }
+  function blocks(im){
+    const {w,h}=im,groups=[];groups.rules=0;
+    let start=-1,block=[],bands=0;
+    const finish=()=>{if(block.length)groups.push(block);block=[]};
+    for(let y=0;y<=h&&bands<60;y++){
       let count=0;
       if(y!==h)for(let i=y*w;i<(y+1)*w;i++)if(im.p[i]>105)count++;
       const hit=count>1&&count<w*.92;
       if(hit&&start===-1)start=y;
       if(!hit&&start>=0){
-        if(y-start>9&&y-start<Math.min(180,w/4)&&lines.length<50){
-          const row=readRow(im,start,y,lang==='eng'?'latin':'plain',debug);
-          if(row)lines.push(row);
+        const H=y-start;
+        if(H>9&&H<Math.min(180,w/4)){
+          const ink=segments(im,start,y).filter(q=>q.ink>=Math.max(3,H*H*.009));
+          const last=block[block.length-1];
+          if(last&&start-last.b>Math.min(H,last.b-last.t)*1.45)finish();
+          if(ink.length&&ink.length<=170){
+            bands++;
+            if(ink.every(q=>q.w>5*H)){groups.rules++;finish()}
+            else block.push({t:start,b:y,ink});
+          }
         }
         start=-1;
       }
     }
+    finish();
+    groups.truncated=bands>=60;
+    return groups;
+  }
+  // Feed the fallback recognizer an ordered strip of cards, so a second
+  // pass cannot join a date on the left to a time on the right. Only do
+  // this for grids with clear, bounded text; photographs stay intact.
+  function repack(packet){
+    const {width:w,height:h,gray,colourful}=packet;
+    if(colourful||w<240||h<75)return;
+    const im=fromGray(gray,w,h,32,203),groups=blocks(im);
+    const grid=groups.map(rows=>({rows,cuts:[0,...gutters(rows),w]}));
+    if(groups.truncated||(!grid.some(g=>g.cuts.length>2)&&groups.rules<2))return;
+    const strips=[];
+    for(const {rows,cuts} of grid)for(let k=1;k<cuts.length;k++){
+      const part=[];
+      for(const row of rows){
+        const box=trim(im,cuts[k-1],row.t,cuts[k],row.b,106);
+        if(box)part.push(box);
+      }
+      if(!part.length)continue;
+      const em=Math.max(...part.map(q=>q.h));
+      const wrap=part.length<=3 && (cuts.length>2||groups.rules>=2) &&
+        part.every(q=>q.h>=em*.55);
+      if(wrap)strips.push(part);else for(const q of part)strips.push([q]);
+    }
+    if(!strips.length||strips.length>48)return;
+    const pad=20;
+    const lines=strips.map(a=>{
+      const height=Math.max(...a.map(q=>q.h));
+      const gap=Math.round(height*.18);
+      return {a,gap,height,width:a.reduce((n,q)=>n+q.w+gap,0)}
+    });
+    const width=2*pad+Math.max(...lines.map(l=>l.width));
+    const height=2*pad+lines.reduce((n,l)=>n+Math.ceil(1.52*l.height),0);
+    if(width>3700||height>4000||width*height>Math.max(2500000,w*h))return;
+    const out=new Uint8Array(width*height).fill(255);
+    let y=pad;
+    for(const line of lines){
+      let x=pad;
+      for(const q of line.a){
+        const top=y+Math.round((line.height-q.h)*.5);
+        for(let i=0;i<q.h;i++){
+          const source=(q.t+i)*w+q.l;
+          out.set(gray.subarray(source,source+q.w),(top+i)*width+x);
+        }
+        x+=q.w+line.gap;
+      }
+      y+=Math.ceil(1.52*line.height);
+    }
+    gray.fill(0);
+    // Very tall characters can be mis-segmented into separate regions by
+    // the line model. Bound the median glyph height after reordering.
+    const scale=Math.min(1,52/percentile(lines.map(l=>l.height),.5));
+    if(scale>=.96){Object.assign(packet,{gray:out,width,height,columns:true});return}
+    const W=Math.floor(width*scale),H=Math.floor(height*scale),data=new Uint8Array(W*H);
+    for(let j=0;j<H;j++){
+      const iy=(j+.5)/scale-.5,y=Math.floor(iy),fy=iy-y;
+      for(let i=0;i<W;i++){
+        const ix=(i+.5)/scale-.5,x=Math.floor(ix),fx=ix-x,a=y*width+x;
+        data[j*W+i]=Math.round((1-fy)*(out[a]*(1-fx)+out[a+1]*fx)+fy*(out[a+width]*(1-fx)+out[a+width+1]*fx));
+      }
+    }
+    out.fill(0);
+    Object.assign(packet,{gray:data,width:W,height:H,columns:true});
+  }
+
+
+  function simpleLines(gray,w,h,lang,debug=false){
+    const im=fromGray(gray,w,h,32,203),lines=[];
+    const groups=blocks(im);
+    for(const rows of groups){
+      const cuts=[0,...gutters(rows),w];
+      for(let column=1;column<cuts.length;column++){
+        const l=cuts[column-1],r=cuts[column],part=[];
+        for(const band of rows){
+          if(band.ink[0].l>=r||band.ink[band.ink.length-1].r<=l)continue;
+          const row=readRow(im,band.t,band.b,lang==='eng'?'latin':'plain',debug,l,r);
+          if(row)part.push({...row,inColumn:cuts.length>2});
+        }
+        lines.push(...reflow(part));
+      }
+    }
     return lines;
   }
+
   function posterLine(gray,w,h,kind,em,debug=false){
     const im=fromGray(gray,w,h);
     const y0=Math.round((h-em)/2),y1=y0+em;
@@ -369,7 +509,7 @@
       const agenda=parser.build(text);
       if(!agenda.events.length&&!agenda.completed?.length)return;
       if(agenda.events.some(a=>/[?]/.test(a.title+a.location)))return;
-      return {text,confidence,language};
+      return {text,confidence,language,columns:rows.some(r=>r.inColumn)};
     };
     if(lang==='eng')return get(lang);
     // A CJK reader can still decipher enough English to find a date while
@@ -400,6 +540,5 @@
     }
     return primary||get('eng');
   }
-  self.QuickReader=Object.freeze({recognize});
+  self.QuickReader=Object.freeze({recognize,repack});
 })();
-

@@ -96,7 +96,7 @@ function roleOf(key,s){
    if(friends.test(s))return 'play';break;
  case 'family':
    if(/回[條条執执]/.test(s))return 'form';
-   if(/考察|校外|旅行/.test(s))return 'trip';break;
+   if(/考察|校外|旅行|[參参][觀观]|集合|活[動动]日期/.test(s))return 'trip';break;
  }
  return '';
 }
@@ -146,7 +146,7 @@ function naturalTitle(role,line,key){
 function rowsFor(text,key){
  const rows=[];
  // Clause boundaries retain an explicitly mentioned day for later times.
- for(const line of text.replace(/\.\s+(?=(?:Quotation|Quote|Please|Submit|Public|Concert|Payment|Meet|Flight|Billing|Deadline|Check|Boarding|Tickets?|General sale|Sale)\b)/gi,'.\n').split(/[\n;。!！]+/)){
+ for(const line of text.replace(/\.\s*(?=(?:(?:the|your|our)\s+)?(?:Quotation|Quote|Please|Submit|Public|Concert|Payment|Meet(?:ing)?|Flight|Billing|Deadline|Check|Boarding|Tickets?|General sale|Sale)\b)/gi,'.\n').split(/[\n;。!！]+/)){
    let current='';
    const add=()=>{if(!current)return;for(const piece of T.split(current))rows.push({s:piece.text.trim(),d:piece.dt,raw:piece.raw});current=''};
    for(const fragment of line.split(/,(?!\s*20\d\d(?:$|\D))/)){
@@ -319,19 +319,64 @@ function specialize(text,key,today){
 }
 
 
+// Keep the inferred action separate from both published deadlines. Rebuild
+// the suggestion when a source date is edited, preserving a manual opt-out.
+function syncEarly(events,plan,now=hkNow()){
+ const old=events.find(a=>a.isEarly);
+ const discard=()=>{if(old)events.splice(events.indexOf(old),1)};
+ if(!plan||!plan.date||plan.past||plan.date>=plan.reg.date||plan.reg.completed||plan.sub.completed)return discard();
+ const {reg,sub,date,lead}=plan;
+ const stamp=[reg.date,sub.date,lead].join('/');
+ if(old?.basis===stamp)return old;
+ // Never preselect a target whose eligibility depends on conflicting dates.
+ const uncertain=plan.unknown||[reg,sub].some(a=>!a.selected&&!old||/不符|時區|多個|未能|格式不明/.test(a.warning||''));
+ let time='09:00';
+ if(date===now.slice(0,10)&&time<=now.slice(11,16)){
+   const next=new Date(Date.parse(now.slice(0,16)+':00Z')+10*60000).toISOString();
+   if(next.slice(0,10)!==date){plan.past=true;return discard()}
+   time=next.slice(11,16)
+ }
+ const e={isEarly:true,role:'early',kind:'prep',basis:stamp,title:'提早報名 · 預留取號時間',
+   date,time,alarm:0,options:[0,30,60,1440],minutes:15,hasEnd:false,location:'',notes:'',
+   warning:uncertain?'這是推算日期，請先核對兩個期限及假期。':'',
+   quote:'交件日 '+sub.date+'，倒推 '+lead+' 個工作日。報名截止日為 '+reg.date+'。時間可自行調整。',
+   selected:!uncertain&&(old?old.selected:true)};
+ if(old?.edited){
+   // An earlier personal reminder is still useful after an extension.
+   if(old.date<=date&&old.date+'T'+old.time>=now.slice(0,16)){
+     e.date=old.date;e.time=old.time;e.alarm=old.alarm;e.title=old.title;e.edited=true;
+     e.minutes=old.minutes;e.hasEnd=old.hasEnd;e.location=old.location;e.notes=old.notes;
+   }else e.warning+='原有提早提醒已不適用，請確認重新推算的日期。'
+ }
+ discard();events.push(e);events.sort(byPriority);return e;
+}
+
 function suggest(events,raw,today){
  const reg=events.find(x=>x.role==='entry'),sub=events.find(x=>x.role==='submit');
- if(!reg||!sub||!/(申請|申请|報名|报名)?[編编][號号]|application (?:number|id)/i.test(raw))return null;
- const m=raw.match(/(?:需要|需|預留|预留|約|约|後|后|within|takes)?\s*(\d{1,2})\s*(?:個|个)?\s*(?:工作[天日]|working days|business days)/i);
+ if(!reg||!sub||events.filter(e=>e.role==='entry'||e.role==='submit').length!==2||
+   !/(申請|申请|報名|报名)?[編编][號号]|(?:application|registration|reference) (?:number|id)/i.test(raw))return null;
+ if(/(?:不需|[無无毋][需須须]|不用|不必).{0,12}[編编][號号]|(?:[編编][號号]).{0,8}(?:非必[須须填]|可免填)|(?:number|id) (?:is )?(?:not required|optional)/i.test(raw))return null;
+ const nums={'一':1,'二':2,'兩':2,'两':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
+ const days=raw.normalize('NFKC').replace(/([一二兩两三四五六七八九十])(?=\s*[個个]?\s*工作[日天])/g,s=>nums[s]);
+ const spans=[...days.matchAll(/(?:^|\D)(\d{1,3})\s*(?:個|个)?\s*(?:工作[天日]|(?:working|business)\s+days?\b)/gi)];
+ if(!spans.length)return null;
+ const relevant=spans.filter(m=>/[編编][號号]|(?:application|registration|reference) (?:number|id)/i.test(days.slice(Math.max(0,m.index-55),m.index+m[0].length+55).split(/[。\n；;]/).find(s=>s.includes(m[0].trim()))||''));
+ const group=relevant.length?relevant:spans;
+ if(new Set(group.map(s=>s[1])).size>1)return null;
+ const m=group[0];
  const lead=m?Number(m[1]):0;
  if(lead<1||lead>30)return null;
- const date=Work.shift(sub.date,-lead);
+ // If submission falls on a closed day, the number must arrive by
+ // the previous working day. Only then count back the processing time.
+ const usable=Work.isWorkday(sub.date)?sub.date:Work.shift(sub.date,-1);
+ const date=Work.shift(usable,-lead);
  if(!date)return null;
  const latest=date<reg.date?date:reg.date;
  const target=Work.isWorkday(latest)?latest:Work.shift(latest,-1);
+ if(!target)return null;
  const actual=Work.shift(reg.date,lead);
  const risk=actual>sub.date?'late':actual===sub.date?'same':'safe';
- return {date:target,reg,sub,actual,risk,lead,past:target<today,unknown:!/^202[67]/.test(sub.date)}
+ return {date:target,reg,sub,actual,risk,lead,past:target<today,unknown:![reg.date,sub.date,target].every(s=>/^202[67]-/.test(s))}
 }
 // A dated poster is an event, not a registration deadline. Its other
 // month/day captions may be across New Year. Keep them opt-in and preserve
@@ -411,14 +456,18 @@ function prioritizeRace(items,text,info,registered){
 }
 
 function build(input,opts={}){
- input=restoreCalendarLines(String(input||''));
- const now=opts.now||hkNow(),today=opts.today||now.slice(0,10),text=cleanText(input);
+ input=restoreCalendarLines(String(input||'').slice(0,24000));
+ const now=opts.now||hkNow(),today=opts.today||now.slice(0,10);
  const poster=posterPlan(input,today);
  if(poster)return poster;
- const facts=Flow.read(input);
- let key=category(text);
+ let key=category(cleanText(input));
+ const changes=Flow.changes(input,key);
+ const text=cleanText(changes.input),facts=Flow.read(input);
+ facts.omitted=changes.omitted;
  if(facts.application&&(!key||key==='contest'||facts.hasSubmission&&facts.completed.has('entry')))key='contest';
- const original=Core.extract(key==='contest'&&facts.application?facts.text:input,{today});
+ const temporalText=key==='contest'&&facts.application?
+   (changes.input===input?facts.text:Flow.read(changes.input).text):changes.input;
+ const original=Core.extract(temporalText,{today});
  const info=[],warnings=[];
  const use=['client','tickets','flight','clinic','bill','friends'].includes(key);
  const special=use?specialize(text,key,today):{events:[],warnings:[],info:[]};
@@ -427,6 +476,9 @@ function build(input,opts={}){
  if(!use||(!candidates.length&&!blocked&&!special.warnings.length&&key!=='bill')){
    candidates=original.events.map(a=>({...a,role:roleOf(key,a.title)||roleOf(key,a.quote)})).filter(a=>a.role!=='ignore');
    warnings.push(...original.warnings.filter(w=>!candidates.some(a=>a.warning?.includes(w))));
+ }
+ if(key==='family')for(const e of candidates){
+   if(e.role==='trip'&&/集合/.test(e.quote)&&/^(?:活動提醒|活動|集合時間)$/.test(e.title))e.title='活動集合'
  }
  if(key==='contest'){
    for(const x of candidates){
@@ -488,7 +540,9 @@ function build(input,opts={}){
    if(takes?.time&&events.some(a=>['drop','boarding','gate','counter'].includes(a.role)&&a.time&&(a.date+a.time)>(takes.date+takes.time)))warnings.push('登機或寄艙時間遲於起飛時間，請核對日期及時區。')
  }
  events.sort(byPriority);
- return {key,events,info:unique(info),warnings:unique(warnings),plan:suggest(events,text,today),
+ const plan=suggest(events,facts.main,today);
+ syncEarly(events,plan,now);
+ return {key,events,info:unique(info),warnings:unique(warnings),plan,
    completed:state.completed,missing:state.missing,stepsFor:event=>Flow.stepsFor(event,facts,today)}
 }
 function byPriority(x,y){
@@ -505,7 +559,7 @@ function exportRows(events,privateVisit=false){
  return events.filter(a=>a.selected&&!a.completed&&!a.parent?.completed).map(a=>privateVisit&&['check','visit'].includes(a.role)?
    {...a,title:a.role==='check'?'私人安排 · 報到':'私人預約',location:'',notes:''}:a)
 }
-const api=Object.freeze({build,alarmAt,suggest,hkNow,exportRows,byPriority});
+const api=Object.freeze({build,alarmAt,suggest,hkNow,exportRows,byPriority,syncEarly});
 root.Agenda=api;
 if(typeof module==='object')module.exports=api;
 

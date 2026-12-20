@@ -32,6 +32,92 @@ const negative = /(?:[並并還还尚仍暂暫未都]?[未没有沒無无不](?:
 const needAgain = /(?:需|須|须|請|请|要|[仍尚]待|待)(?:要|再|另)?(?:重新|再次|重)[報报交提]|[補补]交|[補补]件|重新提交|重交|再(?:次)?提交|resubmi|re-submit|re-register/i;
 const workToSend = /(?:[報报][價价]|回[條条執执]|[報报]名表|[註注][冊册]表|[報报]名申[請请]|費用|[繳缴]費|[結结]算|付款|上[傳传]資料[證证]明|payment|quotation|registration form|reply slip)/i;
 
+
+// Scope changes to an action before the clock parser looks at adjacent lines.
+// Otherwise "meeting cancelled, quote still due" can cancel the nearby quote.
+// The original notice stays available to the user. This pass never changes it.
+const waived = /(?:無[須需]|无[须需]|毋[須需]|不用|不必|不再需要|免[交繳缴]|不[須需]要?|no (?:further |longer )?(?:need|payment|action)|no longer (?:required|needed)|not required|need not|(?:do not|don.t) (?:need|have) to)/i;
+const conditional = /(?:如(?:果|若|遇|有|需|已|要|會|会|活動|活动)|若|假如|倘|一旦|以防|萬一|万一|是否|[嗎吗？?]|取消(?:政策|[條条]款|手[續续]|費|费|方法|申請|申请)|取[消銷销]或更改|可能取消|\b(?:if|whether|unless|in case|might|may be|cancellation (?:terms|policy|fee))\b)/i;
+const notCancelled = /(?:[並并]?[沒没]有|[尚仍]未|[並并]未|未曾|不[會会]?|[無无]意|[無无毋][須须需]|不用|不必|未|[別别]|不可)(?:被)?取[消銷销]|取[消銷销](?:失[敗败]|不成功)|(?:\bnot|\bnever|n.t)\s+(?:been )?cancel(?:l?ed)?\b/i;
+const activeAgain = /照常|如期|照[舊旧]|[維维]持|不[變变]|仍(?:要|需|[須须]|請|请|按)|恢[復复]|重新安排|(?:still|remains?) (?:on\b|due|required|scheduled|unchanged)|reinstated/i;
+const cancelledAction = /取[消銷销]|作[廢废]|暫停|暂停|另行通知|待定|cancel(?:led|ed|lation)\b|called off|\b(?:TBC|TBD|withdrawn|postponed indefinitely)\b/i;
+const subjects = [
+ ['form',/回[條条執执]|reply slip/i],
+ ['quote',/[報报][價价]|\b(?:quote|quotation)\b/i],
+ ['meet',/[會会][議议]|[開开][會会]|[見见]面|[會会]面|面[談谈試试]|通[話话]|\b(?:meet(?:ing)?|call|interview)\b/i],
+ ['trip',/[參参][觀观]|考察|[戶户]外|校外|[旅出]行|[活運运][動动]|集合|郊[遊游]|\b(?:trip|outing|excursion|gathering)\b/i],
+ ['bill',/[繳缴][費费清款付]|付款|[賬帳账][單单]|[還还]款|payment|invoice|\bbill\b/i],
+ ['submit',/提案|作品|交件|建[議议][書书]|[計计][劃划畫][書书]|[重補补]交|提交|proposal|submission|resubmit/i],
+ ['entry',signUp],['visit',/[覆复複][診诊]|[門门][診诊]|[預预][約约]|appointment/i],
+ ['sale',/售票|[發发]售|[開开]票|[賣卖]票|ticket sale/i],['show',/演出|演唱[會会]|音[樂乐][會会]|concert|performance/i]
+];
+function changes(input, key) {
+ const omitted=new Map(), confirmed=new Set();
+ if(!cancelledAction.test(input)&&!waived.test(input)&&!notCancelled.test(input))return {input,omitted};
+ const cleaned=[];
+ // Keep dates like "Apr 12, 2027" and ranges in their original sentences.
+ for(const source of input.split(/\r?\n/)){
+   const raw=T.normalizedInput(source.slice(0,1500));
+   if(!raw||T.command.test(raw)||T.channel.test(raw))continue;
+   if(!cancelledAction.test(raw)&&!waived.test(raw)&&!activeAgain.test(raw)){cleaned.push(source);continue}
+   let previous=[],condition=false;
+   for(const clause of raw.replace(/([。!！;；?？])/g,'$1\n').split(/\n|\.\s+(?=[A-Z])|,(?!\s*20\d\d\b)|\s+(?:but|however|while)\s+|(?:但是|但|然而)/i)){
+     const s=clause.trim();
+     if(!s)continue;
+     if(condition){
+       if(/[。!！;；?？]$/.test(s))condition=false;
+       if(T.dates(s).length)cleaned.push(s.replace(/取[消銷销]|cancel(?:led|ed|lation)\b/gi,''));
+       continue;
+     }
+     const roles=subjects.filter(([,re])=>re.test(s)).map(([r])=>r);
+     const stop=cancelledAction.test(s),skip=waived.test(s);
+     if(!stop&&!skip){
+       if(conditional.test(s)&&!/[。!！;；?？]$/.test(s))condition=true;
+       if(activeAgain.test(s))for(const r of roles){confirmed.add(r);omitted.delete(r)}
+       if(roles.length)previous=roles;
+       cleaned.push(s);
+       continue
+     }
+     const dated=T.dates(s).length||T.clocks(s).length;
+     if(conditional.test(s)||notCancelled.test(s)){
+       // A future possibility or negated status must not erase a real date.
+       if(dated)cleaned.push(s.replace(/取[消銷销]|cancel(?:led|ed|lation)\b/gi,''));
+       condition=conditional.test(s)&&!/[。!！;；?？]$/.test(s);
+       continue
+     }
+     if(!roles.length&&!dated&&previous.length&&/^(?:[時时][間间]|日期|現|现|已|[臨临][時时])?(?:取消|另行通知|待定|作[廢废])/.test(s))roles.push(...previous);
+     if(!roles.length){
+       // Retain legacy handling for an anonymous cancellation. Negative
+       // resubmission instructions cannot undo a valid receipt.
+       if(stop||dated)cleaned.push(s);
+       continue
+     }
+     // Waiving a duplicate upload is not evidence the first one succeeded.
+     if(skip&&!stop&&needAgain.test(s)&&roles.every(r=>r==='submit'||r==='entry'))continue;
+     // A waived reference number or attachment does not cancel the submission.
+     if(skip&&!stop&&/(?:填[寫写報报]?|提供|附上|提交|上[傳传]).{0,6}(?:[編编][號号]|[證证]明|附件)|(?:number|id|attachment) (?:is )?(?:not required|optional)/i.test(s)){
+       if(dated)cleaned.push(s);
+       continue
+     }
+     if(stop&&/改[為为至到]|延至|reschedul\w* (?:for|to)|moved to/i.test(s)&&dated){
+       cleaned.push(s.replace(/取[消銷销]|cancel(?:led|ed|lation)\b/gi,''));continue
+     }
+     const why=/待定|另行通知|TBC|TBD|postponed/i.test(s)?'待定':stop?'已取消':'毋須辦理';
+     const date=T.dates(s)[0];
+     for(const r of roles){
+       confirmed.delete(r);
+       if(why!=='毋須辦理'||!omitted.has(r))omitted.set(r,{why,source:s,date});
+       if(r==='trip'&&stop&&key==='family'&&!/集合/.test(s)&&!confirmed.has('form'))omitted.set('form',{why,source:s});
+       if(r==='visit'&&stop&&key==='clinic')omitted.set('check',{why,source:s});
+       if(r==='show'&&stop&&key==='tickets')for(const related of ['sale','presale'])omitted.set(related,{why,source:s});
+     }
+     if(dated)cleaned.push(s.replace(/取[消銷销]|另行通知|待定|作[廢废]|cancel(?:led|ed|lation)\b/gi,''));
+     previous=roles;
+   }
+ }
+ return {input:cleaned.join('\n'),omitted};
+}
+
 function submissionTitle(s) {
  if (/建[議议][書书]|proposal\b/i.test(s)) return '提交建議書';
  if (/[計计][畫劃划][書书]/.test(s)) return '提交計劃書';
@@ -69,7 +155,7 @@ function normalizeMail(input) {
    .replace(/(20\d\d年\d{1,2}月)\n(\d{1,2}日)/g,'$1$2')
    .replace(/(20\d\d年\d{1,2}月\d{1,2}日(?:\([^)]+\))?|20\d\d(?: \([A-Za-z]+\))?,?)\n(?=(?:晚上|下午|上午)?\d\d?:\d\d)/g,'$1 ')
    .replace(/([。；;！!])\s*/g,'$1\n')
-   .replace(/\.(?:\s+)(?=(?:competition|registration|proposal|your|please|you|the|submit|we|if|deadline|a proposal|our|my)\b)/gi,'.\n')
+   .replace(/\.(?:\s+)(?=(?:competition|registration|proposal|your|please|you|the|submit|we|if|deadline|a proposal|our|my|no need|no further|there is no need|do not|don.t)\b)/gi,'.\n')
    .replace(/(\d{1,2}:\d\d(?:\s*[ap]m)?)\s+(?=(?:[報报]名|提交|交件|[遞递]交|proposal|submission).{0,18}(?:截止|限期|deadline|due))/gi,'$1\n')
    .split('\n').flatMap(line=>{
      // Give each date a separate source quotation. Otherwise a two-date
@@ -95,12 +181,21 @@ function read(input) {
    let condition = false;
    for (const part of line.split(/[,，]|但(?:是)?|然而|\b(?:but|however)\b|(?=且已|並已|并已|而已)|(?:\band\s+(?=(?:we|you|your|my|our|already|have|the proposal)\s))/i)) {
      const clause = part.trim()
+       .replace(/已(?:[經经])?(?:全(?:部|[數数額额])|悉[數数]|一[併并]|足[額额])(?:成功)?(?=[繳缴付結结支])/g,'已')
+       .replace(/已[經经]?(?:收妥|[簽签]收|接[獲获])(?:了)?/g,'已收到')
+       .replace(/已(?:[經经])?[結结]清/g,'已付清')
        .replace(/(?:已[經经]?(?:成功)?(?:完成|[辦办]妥)|成功完成)了?(?:本次|本屆|本届|本次比[賽赛]|[賽赛]事|[參参][賽赛]|比[賽赛])?(?=[報报]名|[註注][冊册])/g,'已完成')
        .replace(/([報报]名)(?:申[請请]|[資资]料|信息|[資资]訊)?已(?:[經经])?(?:受理|收妥|被接受|收到)/g,'$1已收到')
        .replace(/\bhas already been\b/gi,'has been');
      if (!clause) continue;
      if (hypothetical.test(clause)) { condition = true; continue; }
      if (condition) continue;
+     // A receipt for a previous bill, a deposit or a draft does not cover
+     // the current balance or the final submission.
+     if (/(?:上(?:一)?[期月]|前期|last (?:bill|month)|previous (?:bill|invoice))/.test(clause)&&receipts.bill.test(clause)) continue;
+     if (/(?:[繳缴]費|[繳缴]费|付款|支付|款[項项]|payment|transaction)/i.test(clause)&&
+         /退回|拒[付絕绝]|[沖冲]正|重新|尚未|未[結结清]|失[敗败]|仍需|仍[須须]|reversed|refunded|declined|failed|still due|outstanding/i.test(clause))unresolved.add('bill');
+     if (waived.test(clause)&&needAgain.test(clause)||/^(?:please )?(?:do not|don.t) (?:re-?submit|submit (?:it )?again)/i.test(clause))continue;
      const roles = Object.entries(receipts).filter(([,pattern])=>pattern.test(clause)).map(([k])=>k);
      if (/感[謝谢](?:您|你|貴隊|贵队|各位)?(?:的)?[報报]名(?!意向|信息|[資资]料|費|费)/.test(clause)) roles.push('entry');
      const registerHere=signUp.test(clause);
@@ -171,7 +266,7 @@ function refine(facts, key, candidates) {
 
 function partition(events,facts,key) {
  const active = events.slice(), completed = [], info = [];
- const labels = {...titleByRole,submit:facts.target};
+ const labels = {...titleByRole,meet:'客戶會議',trip:'校外活動',visit:'覆診',show:'演出',presale:'優先訂票',submit:facts.target};
  const applicable = {
    entry:['contest',''], submit:['contest',''], quote:['client'], bill:['bill'], form:['family'],
    online:['flight'], check:['clinic'], sale:['tickets']
@@ -196,12 +291,25 @@ function partition(events,facts,key) {
    }
    completed.push({role,title:labels[role],items:matches,automatic:true});
  }
+ for(const [role,status] of facts.omitted||[]){
+   if(completed.some(x=>x.role===role))continue;
+   const off=active.filter(e=>e.role===role&&(!status.date||
+     +e.date.slice(5,7)===status.date.month&&+e.date.slice(8)===status.date.day&&
+       (!status.date.year||status.date.year===+e.date.slice(0,4))));
+   if(!off.length)continue;
+   if(off.length>1&&!status.date&&!off.every(e=>e.slotGroup)){
+     for(const e of off){e.selected=false;e.warning+='有多個相近項目，請核對哪一項已取消。'}
+     continue
+   }
+   for(const e of off)active.splice(active.indexOf(e),1);
+   completed.push({role,title:labels[role]||off[0].title,items:off,automatic:true,status:status.why,source:status.source})
+ }
  if (key==='contest' && facts.application) {
    if (facts.resource) info.push('算力申請另行處理，未加入日曆。');
    if (active.length && facts.proof && facts.completed.has('entry')) info.push('請保留參賽編號，日後聯絡主辦方時使用。');
  }
  const missing = key==='contest' && facts.hasSubmission && facts.application &&
-   !active.some(e=>e.role==='submit') && !facts.completed.has('submit') &&
+   !active.some(e=>e.role==='submit') && !facts.completed.has('submit') && !facts.omitted?.has('submit') &&
    !T.cancelled.test(facts.main) && (due.test(facts.main) || send.test(facts.main)) ? facts.target : '';
  return {events:active,completed,info,missing};
 }
@@ -226,7 +334,7 @@ function stepsFor(event, facts, today) {
  const upcoming=tasks.filter(s=>!skip[s.id].test(facts.main)).map(s=>({...s,date:work.shift(event.date,-s.lead)}));
  return upcoming.filter(s=>s.date>=today && s.date<event.date);
 }
-const api = Object.freeze({read,refine,partition,stepsFor});
+const api = Object.freeze({read,refine,partition,stepsFor,changes});
 root.TaskFlow=api;
 if(typeof module==='object') module.exports=api;
 })(globalThis);
