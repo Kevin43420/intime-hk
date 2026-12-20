@@ -668,7 +668,7 @@ function rowLine(a,i){
  <div class="date"><span>${day}</span>${clock}</div>
  ${changedDay?`<div class="where">原定 <del>${esc(a.priorDate.slice(0,4)===a.date.slice(0,4)?briefDate(a.priorDate):fmtDate(a.priorDate))} ${esc(a.from||'')}</del></div>`:''}
  ${a.location?`<div class="where">${icon('MapPin',15)}${esc(a.location)}</div>`:''}
- ${['submit','entry','apply','bill','form','quote'].includes(a.role)||a.kind==='prep'? `<div class="taskFoot">${alarmBar(a,i)}${btn('complete','標記完成','complete',i)}</div>`:alarmBar(a,i)}
+ ${['submit','entry','apply','entryStart','applyStart','siteCheck','bill','form','quote'].includes(a.role)||a.kind==='prep'? `<div class="taskFoot">${alarmBar(a,i)}${btn('complete','標記完成','complete',i)}</div>`:alarmBar(a,i)}
  ${a.warning&&!/^這個日期未列年份，暫按 \d+ 年，請核對。$/.test(a.warning)?`<div class="warn">${esc(a.warning)}</div>`:''}
  </article>`
 }

@@ -30,6 +30,9 @@ const optionalTime=/可[選选]|可[以否]?(?:約|约)|[二選选]一|或(?:者
 const checkAhead=/(?:提前|早到|提早|(?:[預预][約约]|[覆复複][診诊]|[門门][診诊]|看[診诊])(?:[時时][間间])?前)\s*(\d{1,3})\s*分[鐘钟]?(?:[到達达院]|\s)*(?:[報报]到|[登註注][記记冊册]|取[籌筹]|到場|抵達)|(?:arrive|check[ -]?in)\s*(\d{1,3})\s*(?:min(?:ute)?s?)\s*(?:early|before)/i;
 const moved=/改[為为至到期成作]|改在|延[後后遲迟至]|推[遲迟]|提前[至到]|[調调]整[至到为為]|更改[到至為为]?|moved? from|reschedul\w*(?: (?:to|for))?|moved? to|changed? to|postponed to/i;
 const spec={
+ entryStart:['開始報名','event',10,[10,30,60]],
+ applyStart:['開放申請','event',10,[10,30,60]],
+ siteCheck:['活動現場登記','event',30,[15,30,60]],
  quote:['發送報價單','deadline',30,[30,60,120]],
  meet:['與客戶開會','event',15,[15,30,60]],
  presale:['會員優先訂票','event',10,[10,30,60]],
@@ -521,9 +524,9 @@ function closingLines(input,today){
    }
    if(ds.length!==2)return line;
    const [a,b]=ds,head=s.slice(0,a.a);
-   if(!/(?:[報报]名|申[請请]|交件|[遞递]交|提交)(?:[日时時期段間间為为由從从起止]|[作產产品資资料冊册]{1,5}(?:期|日期|時|时))|(?:registration|enrol+ment|application|submission)(?:s)?\s*(?:period|window|dates?|from|open|:)/i.test(head))return line;
+   if(!/(?:[報报]名|申[請请]|交件|[遞递]交|提交)(?:[日时時期段間间為为由自從从起止]|[開开]始|[開开]放|[作產产品資资料冊册]{1,5}(?:期|日期|時|时))|(?:registration|enrol+ment|application|submission)(?:s)?\s*(?:period|window|dates?|from|open|:)/i.test(head))return line;
    const sep=s.slice(a.b,b.a);
-   if(!/^\s*(?:\([^)]{1,20}\))?\s*(?:(?:at\s*)?(?:上午|下午|中午|晚上)?\s*\d\d?(?:[:時时點点]\d{0,2}分?)?\s*(?:[ap]m)?)?\s*(?:-|~|至|到|until|to|through)\s*$/i.test(sep))return line;
+   if(!/^\s*(?:\([^)]{1,20}\))?\s*(?:(?:at\s*)?(?:上午|下午|中午|晚上)?\s*\d\d?(?:[:時时點点]\d{0,2}分?)?\s*(?:[ap]m)?)?\s*(?:起\s*)?(?:-|~|至|到|until|to|through)\s*$/i.test(sep))return line;
    const caution=new Set();
    const from=T.assignDate(a,[],today,caution);
    if(!b.year&&a.year)b.year=a.year+(a.month-b.month>6?1:0);
@@ -584,13 +587,13 @@ function programmeRows(input){
  }
  return out.join('\n')
 }
-const eventName=/嘉年華|嘉年华|市集|展覽|展览|攤位|講座|讲座|書展|书展|研討|研讨|分享會|分享会|活動|活动|工作坊|開放日|开放日|音樂會|音乐会|工作營|節慶|workshop|lecture|training|seminar|concert|conference|festival|class|symposium|session|webinar|gathering|exhibition/i;
+const eventName=/故事(?:[時时][間间]|[會会])|[講讲]故事|[讀读][書书][會会]|[體体][驗验]日|座[談谈][會会]|嘉年華|嘉年华|市集|展覽|展览|攤位|講座|讲座|書展|书展|研討|研讨|分享會|分享会|活動|活动|工作坊|開放日|开放日|音樂會|音乐会|工作營|節慶|workshop|lecture|training|seminar|concert|conference|festival|class|symposium|session|webinar|gathering|exhibition/i;
 function recoverLabels(items,input){
  const lines=input.split('\n');
  for(const e of items){
    if(e.role||e.kind==='deadline'||!e.quote)continue;
-   const row=e.quote.split('\n')[0];
-   if(!/^(?:date\s*(?:&|and)\s*time|日期\s*[\/及和與]\s*[時时][間间]|日期|時間|time|date)\s*[:：]/i.test(row.trim()))continue;
+   const row=e.quote.split('\n').find(s=>/^(?:date\s*(?:&|and)\s*time|日期\s*[\/及和與]\s*[時时][間间]|日期|時間|time|date)\s*[:：]/i.test(s.trim()))||'';
+   if(!row)continue;
    const idx=lines.findIndex(s=>T.normalizedInput(s)===T.normalizedInput(row));
    const heading=idx>0?lines[idx-1].trim():'';
    if(heading&&heading.length<=72&&eventName.test(heading)&&!T.dates(heading).length&&!T.command.test(heading)&&!T.confidential.test(heading)&&!/https?:|@|<|>/.test(heading)){
@@ -603,6 +606,57 @@ function recoverLabels(items,input){
    }
  }
 }
+// Distinguish a chance to sign up from a deadline or an arrival on site.
+// The date and time must already be supported by the notice.
+function registrationStarts(items,key){
+ if(!['','contest','family'].includes(key))return;
+ for(const e of items){
+   if(!e.quote||e.role&&!['entry','apply'].includes(e.role)||e.slotGroup||e.changed||e.hasEnd)continue;
+   const row=e.quote.split('\n').map(q=>T.normalizedInput(q.trim())).find(q=>T.dates(q).length);
+   if(!row||row.length>330||T.command.test(row)||T.cancelled.test(row)||T.dates(row).length!==1||
+      /截止|截至|限期|到期|最[遲迟]|[額额][滿满]|[時时點点分日號号\d)]\s*(?:之|以)?前|結束|结束|不接受|不再|尚未|毋須|無需|无需|無須|毋须|不用|未[開开]放|暫不|暂不|deadline|clos(?:e|es|ed|ing)|\b(?:by|until|before|not|never)\b/i.test(row))continue;
+   const v=row.replace(/\s+/g,'');
+   const apply=/申[請请]|application/i.test(row);
+   if(!apply&&!/[報报]名|留座|[預预][約约]留位|registration|enrol+ment/i.test(row))continue;
+   if(!/(?:[開开]始|[開开]放|啟動|启动)(?:接受|受理|網上|网上|[線线]上)?(?:[報报]名|申[請请]|留座)|(?:[報报]名|申[請请]|留座)(?:[開开]始|[開开]放|啟動|启动)|(?:[時时日號号分點点]|\d|\))起[,，]?(?:可|接受|受理|[開开]放|經|经|透過|通过|[報报]名|申[請请])[^。；;]{0,20}(?:[報报]名|留座|申[請请])|(?:[報报]名|申[請请])(?:日期|時間|时间|期)?(?:由|自|從|从|:)[^。；;]{3,43}(?:起|[開开]始)(?:[,。;]|$)|(?:[時时日號号分點点]|\d|\))起(?:[報报]名|申[請请])|(?:registration|enrol+ment|applications?)(?:window|period)?(?:opens?on|opens?at|opens?[:0-9]|begins?|starts?|openingdate)/i.test(v))continue;
+   e.title=apply?'開放申請':/留座/.test(v)?'開放報名留座':'開始報名';
+   e.role=apply?'applyStart':'entryStart';
+   e.kind='event';e.minutes=10;e.hasEnd=false;e.opens=true;
+   if(!e.time)e.warning=(e.warning||'')+'通知只列開始日期，已設為全天。如需指定時刻提醒，請點鉛筆補上時間。';
+   e.reason='原文指開始受理的日期。'+(!e.time?'沒有列出時間，暫作全天。':'');
+ }
+}
+function inPersonRegistration(items,input,info,key,facts){
+ if(!['','contest','family'].includes(key)||T.cancelled.test(input)||zone.test(input)||facts.completed.has('entry')||facts.omitted?.has('entry'))return;
+ const slots=items.filter(e=>e.kind==='event'&&!e.opens&&e.time);
+ if(slots.length!==1||slots[0].slotGroup||slots[0].changed||slots[0].optional||!T.valid(slots[0].date))return;
+ const main=slots[0];
+ if(!eventName.test(input)&&!/(?:活動|活动|節目|节目)[開开]始前/.test(input))return;
+ const hints=[];
+ for(const line of input.split(/\n|[。；;]/)){
+   if(!line||line.length>260||T.command.test(line)||T.confidential.test(line))continue;
+   const s=T.normalizedInput(line).replace(/\s+/g,'');
+   if(/取消|免[報报]名|不用|不必|毋[須须]|[無无不][須须需]|自[願愿]|建[議议]|如(?:有|需)|若(?:有|需)|非必[須需须]|[選选][擇择填]|[歡欢]迎|[視视]乎|可按|可(?:提前|提早|[於于]|自行|到場|到场|以)|或(?:提早|提前)|酌情|[線线]上|[網网]上|[網网][頁页]|[電电][話话]|截止|[關关][閉闭]|[額额][滿满]|前往.{0,8}網站|optional|online|notrequired|noneed|cancel|clos(?:es|ed|ing)|deadline|recommended|suggest/i.test(s))continue;
+   if((s.match(/\d{1,3}分[鐘钟]|minutes?/gi)||[]).length>1||/optional|you may|if (?:needed|you|desired)/i.test(line))continue;
+   const cue=s.replace(/([開开]始|[開开][場场])(\d{1,3}分[鐘钟])前/,'$1前$2');
+   const zh=cue.match(/(?:[開开]始前(?:的)?|[開开]場前|[開开]场前|提前|提早)(\d{1,3})分[鐘钟]?(?:前往|到|[於于]|進行|进行|辦理|办理)?[^。；;，,\d]{0,16}([報报]名|[報报]到|登[記记]|[簽签]到)/);
+   const en=line.match(/(?:register (?:on[ -]?site|in person)|check[ -]?in(?: at the venue)?)\s+(\d{1,3})\s+min(?:utes?)?\s+(?:early|before (?:the )?(?:event|start|session|workshop|class))/i);
+   if(!zh&&!en)continue;
+   if(zh&&/(?:可|免|不必)/.test(zh[0]))continue;
+   if(zh&&zh[2].endsWith('名')&&!/(?:前往|到場|到场|現場|现场|到[^，,。]{0,10}(?:室|[館馆]|[處处]|[臺台]|[站廳厅]))/.test(zh[0]))continue;
+   const n=Number((zh||en)[1]);
+   if(n>0&&n<=180)hints.push({n,line:line.trim()});
+ }
+ if(hints.length!==1)return;
+ const {n,line}=hints[0];
+ const start=new Date(Date.parse(main.date+'T'+main.time+':00Z')-n*60000).toISOString();
+ const date=start.slice(0,10),time=start.slice(11,16);
+ if(items.some(e=>e.date===date&&e.time===time))return;
+ items.push({...main,kind:'event',role:'siteCheck',title:'活動現場登記',date,time,hasEnd:false,minutes:Math.min(10,n),quote:unique([main.quote,line]).join('\n'),
+   reason:'按通知從活動開始時間倒推 '+n+' 分鐘。',warning:(main.warning||'')+'現場登記時間按原文推算，請核對。'});
+ info.push('活動開始前 '+n+' 分鐘須到場登記，已列出推算時間。')
+}
+
 // For short runs of opening days, construct options but leave the choice
 // to the visitor. Do not treat an application window as daily attendance.
 function openingDays(items,input,info,warnings){
@@ -694,8 +748,10 @@ function build(input,opts={}){
      item.reason='通知列出辦理時段，取結束日作限期。';
    }
  }
+ registrationStarts(candidates,key);
  recoverLabels(candidates,input);
  openingDays(candidates,input,info,warnings);
+ inPersonRegistration(candidates,changes.input,info,key,facts);
  if(key==='contest')candidates=prioritizeRace(candidates,text,info,facts.completed.has('entry'));
  if(key==='family')candidates=candidates.filter(a=>!(/^(?:[發发]出日期|通知日期|通告日期|印[發发]日期|[發发]文日期|issued on)\s*[:：]/i.test(a.quote)&&!a.role&&!a.time));
  if(key==='bill'&&issue.test(text)&&!candidates.length)warnings.push('未找到明確的繳費限期。請核對帳單，發單日不能當作到期日。');

@@ -281,12 +281,14 @@ function partition(events,facts,key) {
  };
  for (const role of facts.completed) {
    if (!applicable[role]?.includes(key)) continue;
-   const matches = active.filter(e=>e.role===role || role==='sale'&&e.role==='presale');
+   const matches = active.filter(e=>e.role===role || role==='sale'&&e.role==='presale'||
+     (role==='entry'||role==='apply')&&e.role===role+'Start');
    // Two translations of the same joint deadline can disagree on the time.
    // The registration receipt still applies, while submission needs review.
    const translations = matches.length===2 && matches.every(e=>signUp.test(e.quote)&&doc.test(e.quote)) &&
      matches.some(e=>/[報报]名/.test(e.quote)) && matches.some(e=>/registration/i.test(e.quote));
-   if (role!=='sale' && matches.length>1 && !translations) {
+   const windowPair=matches.length===2&&matches.some(e=>e.opens)&&matches.some(e=>!e.opens&&e.kind==='deadline');
+   if (role!=='sale' && matches.length>1 && !translations&&!windowPair) {
      for(const e of matches) {
        e.selected=false;
        e.warning+='通知提到已完成，但有多個限期，請核對適用項目。';
@@ -301,7 +303,7 @@ function partition(events,facts,key) {
  }
  for(const [role,status] of facts.omitted||[]){
    if(completed.some(x=>x.role===role))continue;
-   const off=active.filter(e=>e.role===role&&(!status.date||
+   const off=active.filter(e=>(e.role===role||e.opens&&e.role===role+'Start')&&(!status.date||
      +e.date.slice(5,7)===status.date.month&&+e.date.slice(8)===status.date.day&&
        (!status.date.year||status.date.year===+e.date.slice(0,4))));
    if(!off.length)continue;
