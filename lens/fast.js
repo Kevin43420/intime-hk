@@ -503,14 +503,16 @@
       rows=rows.filter(row=>row.H>=size*.65&&row.confidence>=65&&row.text.length>1&&
         !/^\s*\d{1,2}:\d{2}\s*[.。?]/.test(row.text)&&!/\?[^0-9]*\?/.test(row.text));
       const signals=rows.filter(a=>a.digits>0&&/[\d][./年\-月日:時时點点]|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i.test(a.text));
-      if(!signals.length||signals.some(a=>a.confidence<72||a.minDigit<.58))return;
+      if(signals.some(a=>a.confidence<72||a.minDigit<.58))return;
       if(!rows.length||rows.length>36)return;
       const confidence=Math.round(rows.reduce((a,r)=>a+r.confidence,0)/rows.length);
       if(confidence<79)return;
       const text=rows.map(a=>a.text).join('\n');
-      if(!/(?:\d{1,2}月\d{1,2}日|\d{1,4}[.\/-]\d{1,2}[.\/-]\d{1,4}|\d{1,2}[ \n]+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ ,]+\d{1,2})/i.test(text))return;
+      const relative=parser.references?.(text).matches.length&&confidence>=82&&!text.includes('?');
+      if(!relative&&!signals.length)return;
+      if(!relative&&!/(?:\d{1,2}月\d{1,2}日|\d{1,4}[.\/-]\d{1,2}[.\/-]\d{1,4}|\d{1,2}[ \n]+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ ,]+\d{1,2})/i.test(text))return;
       const agenda=parser.build(text);
-      if(!agenda.events.length&&!agenda.completed?.length)return;
+      if(!agenda.events.length&&!agenda.completed?.length&&!agenda.reference?.matches.length)return;
       if(agenda.events.some(a=>/[?]/.test(a.title+a.location)))return;
       return {text,confidence,language,columns:rows.some(r=>r.inColumn)};
     };

@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-HK"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'none'; script-src 'sha256-QTfxKL4trMH3BZS2jECd5kGVFjja6D3ivsUNvBB/ABU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,noarchive"><meta name="theme-color" content="#f6f8f3">
+<title>趕得切 · 主辦方日程工具</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHJ4PSIyNyIgZmlsbD0iI2Y0NTczNiIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZmVmNSIgc3Ryb2tlLXdpZHRoPSI5IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0yNiAzNWEyOSAyOSAwIDEgMS0xIDI5TTQ3IDIzaDEwTTUyIDM3djE1bDEyIDhNMTYgNTBoMTkiLz48L2c+PC9zdmc+"><style>:root{font-family:-apple-system,BlinkMacSystemFont,"PingFang HK","Noto Sans TC","Microsoft JhengHei",sans-serif;color:#123833;background:#f6f8f3;line-height:1.55;color-scheme:light;-webkit-text-size-adjust:100%;--paper:#fff;--ink:#0c4039;--brand:#0b4841;--muted:#48655f;--line:#d3e0d8;--em:#075b4b}
+*{box-sizing:border-box}body,h1,h2,h3,p,dl,dd,fieldset,legend{margin:0;padding:0}button,input,textarea{font:inherit;color:inherit}button,a,input,textarea{-webkit-tap-highlight-color:transparent;touch-action:manipulation}a{color:var(--em);text-underline-offset:4px}button,a{cursor:pointer}button{border:0;background:none;font-weight:645;padding:0 12px;min-height:46px;border-radius:12px}input,textarea{background:var(--paper);border-radius:11px;border:1px solid #8ea9a0;padding:10px 12px;width:100%;min-width:0;display:block;font-weight:480;min-height:48px}input::placeholder,textarea::placeholder{color:#607570;opacity:1}textarea{resize:vertical;line-height:1.45;font-size:1rem;overflow-wrap:anywhere}input:focus-visible,textarea:focus-visible,a:focus-visible,button:focus-visible,.kinds input:focus-visible+span{outline:3px solid #0c6e68;outline-offset:3px}input[aria-invalid=true]{border:2px solid #af320f}
+[hidden]{display:none!important}.sr,.kinds input{position:absolute;clip-path:inset(50%);width:1px;height:1px;min-height:0;overflow:hidden;padding:0;white-space:nowrap}
+header,main{width:min(100% - 52px,960px);margin:auto}header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px 0;border-bottom:1px solid var(--line)}
+header a{display:flex;align-items:center;gap:7px;min-height:44px;font-size:.92rem;font-weight:600;text-decoration:none}.brand{font-size:1.26rem;font-weight:740;color:var(--ink);white-space:nowrap}.brand img{margin-right:3px}
+.heading{padding:38px 0 28px}.heading>p:first-child{font-size:.91rem;color:var(--em);font-weight:660;letter-spacing:.045em}
+h1{font-size:clamp(1.76rem,4.4vw,2.75rem);line-height:1.28;letter-spacing:-.03em;margin:9px 0 12px}.sub{color:var(--muted);max-width:41em;line-height:1.65;font-size:1.03rem}
+h2{font-size:1.23rem;line-height:1.45;letter-spacing:-.012em}h3{font-size:1.08rem}
+.layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(18px,3vw,34px);align-items:start;padding-bottom:60px}
+.config,#receipt{padding:clamp(16px,3vw,26px);background:#fff;border:1px solid var(--line);border-radius:22px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.text{color:var(--em);font-size:.94rem;padding:3px;text-decoration:underline;text-underline-offset:4px}.reset{width:100%;margin-top:6px}
+fieldset{min-width:0;border:0}.kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:4px;background:#edf3ee;border:1px solid #deebe3;border-radius:15px;margin:12px 0 20px}
+.kinds span{border-radius:11px;min-height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-weight:625;color:#214f46}
+.kinds :checked+span,.primary{color:#fff;background:var(--ink)}.primary{width:100%;min-height:52px;line-height:1.35;font-size:1.04rem;font-weight:680;padding:12px;letter-spacing:.015em}
+label,legend{font-weight:620;line-height:1.5;min-width:0}label:not(.check),legend{display:block}label>input:not([type=radio],[type=checkbox]),label+input,label+textarea{margin-top:7px}
+small,.notes p,.hint,#status,#leadNote,#copied,.error{font-size:.93rem;display:block;color:var(--muted);font-weight:420;line-height:1.55}
+#nameNote,#leadBox small{margin-top:8px}
+.dateTop{border-top:1px solid #e3ebe4;margin:20px 0 2px;padding-top:18px}.date{margin:12px 0}.date>div{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(0,1fr);gap:9px}
+input[type=date],input[type=time]{font-variant-numeric:tabular-nums;height:49px;appearance:none;-webkit-appearance:none;max-width:100%;padding:8px 9px}input::-webkit-date-and-time-value{text-align:left}
+.check{display:flex;align-items:start;gap:10px;font-size:.98rem;cursor:pointer;min-height:44px;padding:10px 0}.check input{accent-color:var(--brand);margin:1px 0 0;height:22px;min-height:22px;width:22px;flex-shrink:0;padding:0}.check span{flex:1}
+#leadBox{margin:6px 0 16px}#leadBox input{max-width:100px}.version{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}.version input{width:74px;min-height:44px;margin:0}.version button{margin-left:auto}
+.agree{border-top:1px solid var(--line);margin:18px 0 7px;padding-top:17px;font-weight:510}.error:not(:empty),.hint{padding:9px 12px;font-weight:510;color:#96360f;background:#fff2e1;border-radius:9px;margin:10px 0}
+.reuse{margin:10px 0}.reuse textarea{margin-bottom:8px}
+#receipt{background:#e8f3ed;border-color:#c8dfd0;scroll-margin-top:14px}#rev{font-size:.92rem;color:var(--em);font-weight:620}
+#preview{padding:19px;background:#fff;border:1px solid #ceded6;border-radius:17px;margin-top:17px;overflow-wrap:anywhere}
+.slotHead{display:flex;align-items:center;gap:12px}.slotHead h3{font-size:1.17rem;line-height:1.4}.glyph{display:flex;align-items:center;justify-content:center;color:var(--ink);background:#ddf08e;width:42px;height:42px;border-radius:12px;flex-shrink:0}
+dl{margin:14px 0 0}dl>div{padding:14px 0;border-top:1px solid #dee8df}dt{font-size:.93rem;color:var(--muted);margin-bottom:3px}dd{font-size:1.02rem;color:var(--ink);font-weight:660;font-variant-numeric:tabular-nums}
+#leadNote{margin:0 0 12px}#status{border-top:1px solid #dee8df;padding-top:14px}
+#ready{margin-top:16px}#share{margin-bottom:12px}.copyRow{display:grid;grid-template-columns:1fr 1fr;gap:7px;align-items:center;margin-top:9px}.copyRow a{text-align:center;font-weight:655;padding:10px 4px;min-height:44px}
+.border{background:#fff;color:var(--em);border:1px solid #98b6aa;line-height:1.45}.copyRow button,.copyRow a{padding:8px 5px;font-size:.94rem}#copied:not(:empty){margin-top:12px;color:#103d35}.notes{padding:24px 9px 8px}.notes h2{font-size:1.03rem}.notes p{margin-top:10px}
+@media (hover:hover){.text:hover,.back:hover{text-decoration:underline;text-decoration-thickness:2px}.primary:hover{background:#156156}.border:hover{border-color:var(--brand)}}
+@media(max-width:740px){header,main{width:min(100% - 32px,560px)}.layout{grid-template-columns:minmax(0,1fr)}.heading{padding:24px 2px 20px}header{padding:13px 0}.sub{font-size:.98rem}.brand{font-size:1.14rem}.brand img{width:31px;height:31px;margin-right:0}.back{font-size:.89rem}.version button{margin-left:0}.notes{padding:22px 3px}#receipt{scroll-margin-top:12px}}
+@media(max-width:365px){header,main{width:calc(100% - 24px)}.back{font-size:.85rem}header,header a{gap:5px}h2{font-size:1.13rem}.date>div{grid-template-columns:1fr 1fr}.date>div>label{grid-column:1/-1}.date>div>label+label{margin-top:-6px}#preview{padding:13px}.config,#receipt{padding:13px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+@media print{.config,.back,.notes,.copyRow,#copy,#copied,.heading{display:none}header,main{width:100%}.layout{display:block}#receipt{border-radius:0;background:#fff}}</style></head>
+<body>
+<header><a href="../" class="brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHJ4PSIyNyIgZmlsbD0iI2Y0NTczNiIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZmVmNSIgc3Ryb2tlLXdpZHRoPSI5IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0yNiAzNWEyOSAyOSAwIDEgMS0xIDI5TTQ3IDIzaDEwTTUyIDM3djE1bDEyIDhNMTYgNTBoMTkiLz48L2c+PC9zdmc+" alt="" width="34" height="34">趕得切</a><a class="back" href="../">回到拍照加日曆 <span aria-hidden="true">↗</span></a></header>
+<main>
+<section class="heading"><p>主辦方工具　/　試用版</p><h1>讓參加者自己選提醒</h1><p class="sub">填好兩個時間，預覽後再把連結貼到群組。參加者可跳過已完成的步驟。</p></section>
+<div class="layout">
+<section class="config" aria-labelledby="titleForm"><div class="row"><h2 id="titleForm">公開活動資料</h2><button type="button" id="sample" class="text">試填範例</button></div>
+<form id="maker" novalidate autocomplete="off">
+<fieldset class="kinds"><legend class="sr">選擇活動類型</legend>
+<label><input type="radio" name="kind" value="contest" checked><span>比賽</span></label>
+<label><input type="radio" name="kind" value="activity"><span>活動</span></label>
+<label><input type="radio" name="kind" value="tickets"><span>售票</span></label></fieldset>
+<label class="titleLabel" for="title">活動名稱</label>
+<input id="title" type="text" placeholder="例如　校園攝影比賽" maxlength="32" required aria-describedby="nameNote">
+<small id="nameNote">只填已公布的資料。請勿填寫姓名、電話、參賽編號或私人連結。</small>
+<div class="row dateTop"><h3>香港時間</h3><small>UTC+8</small></div>
+<fieldset class="date"><legend id="labelA">報名截止</legend>
+<div><label><span class="sr">第一個日期</span><input id="dateA" type="date" required></label>
+<label><span class="sr">第一個時間</span><input id="timeA" type="time" required></label></div></fieldset>
+<fieldset class="date"><legend id="labelB">交件截止</legend>
+<div><label><span class="sr">第二個日期</span><input id="dateB" type="date" required></label>
+<label><span class="sr">第二個時間</span><input id="timeB" type="time" required></label></div></fieldset>
+<div id="processing">
+<label class="check"><input type="checkbox" id="needs"><span>交件前須先取得參賽編號</span></label>
+<label id="leadBox" hidden>取號需時（工作日）<input type="number" id="lead" min="1" max="30" step="1" inputmode="numeric"><small>趕得切會按香港工作日倒推。仍須核對主辦方的實際辦公安排。</small></label>
+</div>
+<div class="version"><label for="version">公告版本</label><input id="version" type="number" value="1" min="1" max="99" inputmode="numeric"><button class="text" id="update" type="button">從舊連結更新</button></div>
+<div class="reuse" id="reuse" hidden><label for="last">貼上原本的趕得切日程連結</label><textarea id="last" rows="3" spellcheck="false" maxlength="800"></textarea><button class="border" type="button" id="readLast">帶入資料並升一版</button><p class="error" id="lastError" role="alert"></p></div>
+<div class="hint" id="example" hidden>這是模擬範例。要建立正式日程，請先清空範例。</div>
+<label class="check agree"><input type="checkbox" id="agree" required><span id="agreeText">我已核對兩個時間，並可公開分享以上資料。</span></label>
+<p class="error" role="alert" id="err"></p>
+<button type="submit" class="primary" id="build">產生分享連結</button>
+<button type="button" class="text reset" id="reset">清空重填</button>
+</form></section>
+<aside aria-label="日程預覽">
+<section id="receipt" aria-labelledby="headingPreview"><div class="row"><h2 id="headingPreview" tabindex="-1">參加者預覽</h2><span id="rev">第 1 版</span></div>
+<div id="preview">
+<div class="slotHead"><div class="glyph" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 10h18m-14 5 3 3 6-5"/></svg></div><h3 id="previewTitle">你的活動</h3></div>
+<dl><div><dt id="keyA">報名截止</dt><dd id="valueA">待填寫</dd></div><div><dt id="keyB">交件截止</dt><dd id="valueB">待填寫</dd></div></dl>
+<p id="leadNote" hidden></p><p id="status">已報名的人可只選交件提醒。</p></div>
+<div id="ready" hidden>
+<label for="share" id="kindLabel">群組公告及連結</label><textarea id="share" readonly rows="5" spellcheck="false"></textarea>
+<button class="primary" id="copy" type="button">複製公告和連結</button>
+<div class="copyRow"><button type="button" class="border" id="only">只複製連結</button><a id="open" target="_blank" rel="noopener noreferrer">開啟預覽 ↗</a></div>
+<p id="copied" role="status" aria-live="polite"></p>
+</div></section>
+<section class="notes"><h2>發佈前須知</h2>
+<p>連結內含活動名稱及日期，任何持有連結的人均可查看和轉發。請在原有官方渠道發佈，同時保留公告文字。</p>
+<p>活動有變動時，請升版並重發連結。舊連結和已加入的日曆不會自動更新，請提醒參加者修改。</p>
+<p>本工具不發訊息，不收集名單，也無法知道誰已加入日曆。</p>
+</section>
+</aside></div>
+<noscript>請啟用 JavaScript 才能製作分享日程。</noscript>
+</main><script>// Shared schedules contain public labels and dates only. The date parser never
+// receives the host's title, a URL, executable content, or an arbitrary note.
+(function(global){
+'use strict';
+const types=Object.freeze({
+ contest:['比賽','報名截止','交件截止','尚未報名','已報名，只看交件'],
+ activity:['活動','報名截止','活動開始','尚未報名','已報名，只看活動'],
+ tickets:['售票','公開發售','演出開始','提醒我買票','已購票，只看演出']
+});
+const txt=s=>s.slice(0,4)+'年'+(+s.slice(5,7))+'月'+(+s.slice(8,10))+'日 '+s.slice(11);
+const hk=()=>new Date(Date.now()+28800000).toISOString().slice(0,16);
+const stamp=s=>typeof s==='string'&&/^20\d\d-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d$/.test(s)&&
+ Number.isFinite(Date.parse(s+'Z'))&&new Date(s+'Z').toISOString().slice(0,16)===s;
+const typeOf=k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(types,k)?types[k]:null;
+function validate(x,create=false){
+ if(!Array.isArray(x)||x.length!==8||x[0]!==1)throw Error('這個連結並不完整，請向主辦方索取最新版本。');
+ const [,kind,title,a,b,lead,version,sample]=x;
+ if(!typeOf(kind))throw Error('請選擇活動類型。');
+ if(typeof title!=='string'||title!==title.trim()||!/^[\u3400-\u9fffA-Za-z0-9 ·・「」『』（）()《》&＋+\-，、]{2,32}$/.test(title)||!/[a-z\u3400-\u9fff]/i.test(title)||/\d{7}|[0-9][0-9 -]{6,}[0-9]/.test(title))throw Error('請用 2 至 32 個字填寫公開活動名稱，勿填電話、網址或個人資料。');
+ if(!stamp(a)||!stamp(b))throw Error('請填妥兩個香港日期和時間，精確至分鐘。');
+ if(a>=b)throw Error('第二個時間須晚於第一個。');
+ if(create&&b<=hk())throw Error('第二個時間已過，請核對日期。');
+ if(create&&a<=hk()&&version===1)throw Error('首個時間已過，請核對日期。');
+ if(!Number.isInteger(lead)||lead<0||lead>30||kind!=='contest'&&lead!==0)throw Error('取號時間須為 0 至 30 個工作日。');
+ if(!Number.isInteger(version)||version<1||version>99||typeof sample!=='boolean')throw Error('版本不正確，請向主辦方索取新連結。');
+ return Object.freeze({kind,title,a,b,lead,version,sample,labels:typeOf(kind)});
+}
+function hash(x){
+ validate(x,true);
+ return '#plan='+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(x)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
+}
+function parse(s){
+ if(!/^#plan=[\w-]{20,512}$/.test(s))return null;
+ try{
+   const bin=atob(s.slice(6).replace(/-/g,'+').replace(/_/g,'/'));
+   const json=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(bin,c=>c.charCodeAt(0)));
+   return validate(JSON.parse(json))
+ }catch(_){return null}
+}
+function notice(obj,done=false){
+ const {kind,a,b,labels,lead}=obj;
+ const lines=[kind==='tickets'?'門票安排':labels[0]+'通知',labels[1]+'：'+txt(a),labels[2]+'：'+txt(b)];
+ if(lead)lines.push('報名後 '+lead+' 個工作日才有參賽編號。交件要填參賽編號。');
+ if(done)lines.push(kind==='tickets'?'已成功購票。':'報名已完成。');
+ return lines.join('\n')
+}
+function share(obj,href){
+ const {sample,title,version}=obj;
+ return (sample?'【模擬示範】':'')+'《'+title+'》'+(version>1?'更新':'')+'第 '+version+' 版（香港時間）\n'+
+   notice(obj).split('\n').slice(1).join('\n')+'\n'+
+   (version>1?'請核對並手動更改日曆中的舊安排。':'')+'請按正式公告核對，再選擇提醒。\n'+href;
+}
+const api=Object.freeze({types,stamp,txt,hk,validate,parse,hash,notice,share});
+global.InTimeInvite=api;if(typeof module==='object')module.exports=api
+})(typeof window==='object'?window:globalThis);
+;
+(function(){
+ 'use strict';
+ const I=window.InTimeInvite,site='https://kevin43420.github.io/intime-hk/',el=id=>document.getElementById(id),form=el('maker'),input=id=>el(id).value;
+ const kind=()=>form.elements.namedItem('kind').value;
+ let example=false,link='',message='',prior=null,oldVersion=0;
+ const stamp=k=>input('date'+k)+'T'+input('time'+k);
+ const text=(k,v)=>el(k).textContent=v;
+ const go=target=>{target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'})};
+ function resetResult(){
+   link=message='';el('ready').hidden=true;el('share').value='';text('kindLabel','群組公告及連結');el('open').removeAttribute('href');
+   el('headingPreview').textContent='參加者預覽';text('copied','');text('err','');
+   form.querySelectorAll('[aria-invalid=true]').forEach(f=>f.removeAttribute('aria-invalid'))
+ }
+ function show(){
+   const k=kind(),a=stamp('A'),b=stamp('B'),lead=k==='contest'&&el('needs').checked;
+   const title=input('title').trim(),ver=+input('version'),labels=I.types[k];
+   const prefix=example?'【示範】':'';
+   text('labelA',labels[1]);text('labelB',labels[2]);text('keyA',labels[1]);text('keyB',labels[2]);
+   text('valueA',I.stamp(a)?I.txt(a):'待填寫');text('valueB',I.stamp(b)?I.txt(b):'待填寫');
+   text('previewTitle',prefix+(title||'你的活動'));text('rev',Number.isInteger(ver)&&ver>0&&ver<100?'第 '+ver+' 版':'請核對版本');
+   el('processing').hidden=k!=='contest';el('leadBox').hidden=!lead;el('example').hidden=!example;
+   el('leadNote').hidden=!lead;text('leadNote',lead&&Number(input('lead'))?'取號需 '+input('lead')+' 個工作日。':'請填寫取號需時。');
+   text('status',({contest:'已報名的人可只選交件提醒。',activity:'已報名的人可只選活動提醒。',tickets:'已購票的人可只選演出提醒。'})[k]+(ver>1?'更新不會覆蓋舊日程。':''));
+   text('agreeText',example?'我知道這是虛構範例，只供示範。':'我已核對兩個時間，並可公開分享以上資料。');
+   text('build',example?'產生示範連結':'產生分享連結');
+ }
+ function fill(data){
+   HTMLFormElement.prototype.reset.call(form);resetResult();el('reuse').hidden=true;text('lastError','');el('last').value='';
+   prior=data||null;oldVersion=data?data.version:0;
+   example=!!data?.sample;
+   if(data){
+     form.elements.namedItem('kind').value=data.kind;el('title').value=data.title;
+     el('version').value=data.version+1;
+     for(const k of ['A','B']){const s=data[k.toLowerCase()];el('date'+k).value=s.slice(0,10);el('time'+k).value=s.slice(11)}
+     el('needs').checked=!!data.lead;el('lead').value=data.lead||''
+   }
+   show()
+ }
+ function flag(id,note){text('err',note);el(id).setAttribute('aria-invalid','true');go(el(id))}
+ function userEdit(e){
+   if(e.target.id==='last'){text('lastError','');return}
+   resetResult();if(e.target.id!=='agree')el('agree').checked=false;
+   show()
+ }
+ form.addEventListener('input',userEdit);form.addEventListener('change',userEdit);
+ el('reset').onclick=()=>{fill(null);go(el('title'))};
+ el('sample').onclick=()=>{
+   if(input('title')||input('dateA')||input('dateB')||input('timeA')||input('timeB')){text('err','請先清空重填，以免範例取代你的資料。');go(el('reset'));return}
+   const k=kind(),add=n=>new Date(Date.parse(I.hk().slice(0,10)+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+   const data={kind:k,title:({contest:'校園攝影比賽',activity:'校園插畫工作坊',tickets:'校園音樂會'})[k],a:add(17)+(k==='tickets'?'T10:00':'T17:00'),b:add(k==='tickets'?40:18)+(k==='tickets'?'T19:30':'T16:00'),lead:k==='contest'?3:0,sample:true,version:0};
+   fill(data);prior=null;go(el('title'))
+ };
+ el('update').onclick=()=>{el('reuse').hidden=!el('reuse').hidden;if(!el('reuse').hidden)go(el('last'))};
+ el('readLast').onclick=()=>{
+   const url=input('last').trim();
+   const p=url.startsWith(site+'#plan=')?I.parse(url.slice(site.length)):null;
+   if(!p||p.version>=99){text('lastError','請貼上完整的趕得切日程連結。第 99 版後請另建日程。');go(el('last'));return}
+   if(input('title')||input('dateA')||input('dateB')||input('timeA')||input('timeB')){
+      text('lastError','請先清空上面的舊資料，再貼上連結，以免覆蓋現有內容。');return
+   }
+   fill(p);go(el('dateA'))
+ };
+ form.addEventListener('submit',e=>{
+   e.preventDefault();resetResult();
+   let k=kind(),title=input('title').trim(),a=stamp('A'),b=stamp('B'),lead=k==='contest'&&el('needs').checked?Number(input('lead')):0,v=Number(input('version'));
+   if(title.length<2)return flag('title','請填寫公開活動名稱。');
+   for(const u of ['A','B'])if(!I.stamp(stamp(u)))return flag(input('date'+u)?'time'+u:'date'+u,'請填妥「'+el('label'+u).textContent+'」的香港日期和時間。');
+   if(b<=a)return flag(a.slice(0,10)===b.slice(0,10)?'timeB':'dateB','第二個時間須晚於第一個，請核對日期及上下午。');
+   if(k==='contest'&&el('needs').checked&&!(lead>=1&&lead<=30&&Number.isInteger(lead)))return flag('lead','請輸入 1 至 30 個工作日。');
+   if(!Number.isInteger(v)||v<=oldVersion||v>99)return flag('version','請輸入 '+(oldVersion+1)+' 至 99 的整數版本。');
+   if(b<=I.hk())return flag('dateB','第二個日期或時間已過，請核對。');
+   if(v===1&&a<=I.hk())return flag('dateA','首個時間已過，請核對日期。');
+   if(prior&&a===prior.a&&b===prior.b&&lead===prior.lead&&k===prior.kind&&title===prior.title)return flag('dateA','內容與上一版相同，請先調整需更正的資料。');
+   let fields=[1,k,title,a,b,lead,v,example],h;
+   try{h=I.hash(fields)}catch(ex){return flag('title',ex.message)}
+   if(!el('agree').checked)return flag('agree',example?'請先確認這是模擬範例。':'請確認日期無誤並可公開分享。');
+   link=site+h;message=I.share(I.validate(fields),link);
+   el('ready').hidden=false;el('open').href=link;el('share').value=message;text('headingPreview','日程已備妥');
+   el('headingPreview').focus({preventScroll:true});el('receipt').scrollIntoView({block:'start'})
+ });
+ async function copy(justURL){
+   if(!link)return;
+   const value=justURL?link:message;
+   text('copied','');el('share').value=value;text('kindLabel',justURL?'日程連結':'群組公告及連結');
+   try{await navigator.clipboard.writeText(value);text('copied',justURL?'已複製連結。請搭配正式公告發出。':'已複製公告及連結，尚未發送。')}
+   catch(_){el('share').focus();el('share').select();el('share').setSelectionRange(0,value.length);text('copied','瀏覽器未允許自動複製，請長按上方文字並選擇「複製」。')}
+ }
+ el('only').onclick=()=>copy(true);el('copy').onclick=()=>copy(false);
+ window.addEventListener('pageshow',()=>{if(!link)show()});show()
+})();</script></body></html>

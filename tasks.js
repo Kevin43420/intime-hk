@@ -8,13 +8,13 @@ const work = root.Gan || require('./engine.js');
 
 const signUp = /[報报]名|[註注][冊册]|\bregist(?:ration|er(?:ing|ed)?)\b|\bsign(?:ed|ing)?[ -]?up\b/i;
 const resource = /算力|[優优]惠券|代金券|comput(?:e|ing|ational)\s+(?:resources?|benefits?|credit|voucher)|scnet\.ai/i;
-const doc = /建[議议][書书]|[計计][畫劃划][書书]|提案|方案|作品|項目書|项目书|參賽材料|参赛材料|[補补]交材料|申[請请]材料|proposal\b|project\s+(?:submission|plan)|competition entry\b/i;
+const doc = /建[議议][書书]|[計计][畫劃划][書书]|提案|方案|作品|項目書|项目书|參賽材料|参赛材料|[補补]交材料|申[請请]材料|proposals?\b|project\s+(?:submission|plan)|competition entry\b/i;
 const send = /交件|交稿|提交|[遞递]交|[繳缴]交|交作品|上[傳传]|送交|呈交|交[齊齐]|截稿|\bsubmi(?:t(?:ted|ting)?|ssions?)\b|\bupload\b/i;
 const due = /截止|截至|前(?:完成|提交|交|上[傳传]|[遞递]交|$)|限期|最[後后遲迟]|到期|截稿|\b(?:dead\s*line|due|by|before|until|no later than|closes?)\b/i;
 const registrationForm = /[報报]名表|[註注][冊册]表|registration form/i;
 const refNo = /(?:[參参][賽赛賣]|[報报]名|申[請请])[編编][號号]|participant reference number|registration (?:id|number)|application (?:id|number)/i;
 const brief = /[簡简]介[會会][簡简][報报]|[簡简][報报](?:文件|[會会]資料)|briefing (?:deck|materials)/i;
-const titleByRole = {entry:'報名', submit:'提交作品', quote:'發送報價單', form:'交回回條',
+const titleByRole = {entry:'報名', apply:'申請', submit:'提交作品', quote:'發送報價單', form:'交回回條',
  bill:'繳費', online:'網上辦理登機', sale:'購票', check:'到院報到'};
 const receipts = {
  entry: /(?:已(?:[經经])?(?:成功)?(?:[辦办]妥|完成|[辦办]理)?(?:[報报]名|[註注][冊册])|成功(?:完成)?(?:[報报]名|[註注][冊册])|[報报]名(?:手[續续]|表|申[請请])?(?:已(?:[經经])?)?(?:[獲获]批|[確确][認认]成功|成功|完成|[辦办]妥|[獲获]接[納纳]|已[獲获]?[確确][認认]|已[經经]?收到|已[獲获]?接收)|(?:已|[業业]已)(?:成功)?(?:收到|接收|接[獲获]|[確确][認认])(?:[您你貴贵本該该隊队校的]{0,7})(?:[報报]名|[註注][冊册])|已(?:[經经])?(?:提交|交回|[遞递]交)[報报]名表|\b(?:thank(?:s| you) for (?:registering|signing up)|(?:registration|sign[ -]up)(?: (?:form|request))? (?:has been |was |is )?(?:successfully |already )?(?:received|confirmed|completed|successful|accepted|complete)\b|(?:received|confirmed) (?:your |the |our |team's |team’s ){0,4}registration\b|(?:successfully|already|have|you are|you.re|you.ve) registered\b|registered successfully\b))/i,
@@ -119,7 +119,8 @@ function changes(input, key) {
 }
 
 function submissionTitle(s) {
- if (/建[議议][書书]|proposal\b/i.test(s)) return '提交建議書';
+ if (/\bpaper proposals?\b/i.test(s))return '論文提案截止';
+ if (/建[議议][書书]|proposals?\b/i.test(s)) return '提交建議書';
  if (/[計计][畫劃划][書书]/.test(s)) return '提交計劃書';
  if (/提案/.test(s)) return '提交提案';
  if (/方案/.test(s)) return '提交方案';
@@ -197,7 +198,14 @@ function read(input) {
          /退回|拒[付絕绝]|[沖冲]正|重新|尚未|未[結结清]|失[敗败]|仍需|仍[須须]|reversed|refunded|declined|failed|still due|outstanding/i.test(clause))unresolved.add('bill');
      if (waived.test(clause)&&needAgain.test(clause)||/^(?:please )?(?:do not|don.t) (?:re-?submit|submit (?:it )?again)/i.test(clause))continue;
      const roles = Object.entries(receipts).filter(([,pattern])=>pattern.test(clause)).map(([k])=>k);
+     if(/^(?:我|本人)?(?:(?:今[日天])|(?:20\d\d年\d\d?月\d\d?日))?(?:已[經经]?)(?:交[妥回了]?|提交了?)[。.!！]?$/.test(clause)&&
+        /我|本人|(?:不用|不必|毋須|無須|无需)重交/.test(line)&&
+        /回[條条執执]/.test(main)&&!/[報报]名|交件|提案|[報报][價价]|[作產产]品|作[業业]|[繳缴][費费]|逾期|[補补]交|重交/.test(main.replace(/(?:不用|不必|毋須|無須|无需)重交/g,'')))roles.push('form');
      if (/感[謝谢](?:您|你|貴隊|贵队|各位)?(?:的)?[報报]名(?!意向|信息|[資资]料|費|费)/.test(clause)) roles.push('entry');
+     if(!negative.test(clause)&&!needAgain.test(clause)&&!/(?:將|将|預計|预计|可於|可于|[尚還还]未|撤[銷销]|待|一旦|[若如]已|after|once|will|when)/i.test(clause)){
+       if(/(?:[您你我]|^|隊伍|队伍)已(?:[經经])?(?:收到|取得|獲發|获发|領取|领取|拿到)(?:了)?(?:[參参][賽赛]|申[請请]|[報报]名)[編编][號号]|(?:we|i|you) (?:have )?(?:already )?received (?:the |my |our |your )?(?:application|registration) (?:number|id)\b/i.test(clause))roles.push('entry');
+       if(/申[請请]已(?:[經经])?(?:成功)?(?:[遞递]交|提交|受理|完成|批[准核])|已(?:[經经])?(?:成功)?(?:[遞递]交|提交|完成)(?:了)?申[請请](?![編编][號号])|application (?:has been |was |is )?(?:successfully )?(?:submitted|received|approved)/i.test(clause))roles.push('apply');
+     }
      const registerHere=signUp.test(clause);
      const submitHere=doc.test(clause)||send.test(clause)&&!registrationForm.test(clause)&&!workToSend.test(clause);
      if (negative.test(clause) || needAgain.test(clause)) {
@@ -268,7 +276,7 @@ function partition(events,facts,key) {
  const active = events.slice(), completed = [], info = [];
  const labels = {...titleByRole,meet:'客戶會議',trip:'校外活動',visit:'覆診',show:'演出',presale:'優先訂票',submit:facts.target};
  const applicable = {
-   entry:['contest',''], submit:['contest',''], quote:['client'], bill:['bill'], form:['family'],
+   entry:['contest',''], apply:['contest',''], submit:['contest',''], quote:['client'], bill:['bill'], form:['family'],
    online:['flight'], check:['clinic'], sale:['tickets']
  };
  for (const role of facts.completed) {

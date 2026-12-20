@@ -27,7 +27,7 @@ const friends=/[練练]球|踢球|打球|[訓训][練练]|[練练][習习]|[籃�
 const zone=/\b(?:PST|EST|PDT|EDT|GMT|BST|UTC|JST|KST|AEST|CET|IST)\b|(?:[東东]京|[當当]地|日本|海外|[紐纽][約约]|首[爾尔]|[倫伦]敦|[歐欧]洲|巴黎|美國|美国)[時时][間间]|local time/i;
 const cutoff=/截止|限期|到期|最[遲迟]|[關关][閉闭門门]|前(?:要|[繳缴]|完成|提交|\s|$)|dead\s*line|clos(?:e|es|ing)|before|\bdue\b|\bby\b/i;
 const optionalTime=/可[選选]|可[以否]?(?:約|约)|[二選选]一|或(?:者)?|[擇择揀挑]一|[任選选]一|either|\bor\b|options?|choose one|available times/i;
-const checkAhead=/(?:提前|早到|提早)\s*(\d{1,3})\s*分[鐘钟]?(?:[到達达院]|\s)*(?:[報报]到|[登註注][記记冊册]|取[籌筹]|到場|抵達)|(?:arrive|check[ -]?in)\s*(\d{1,3})\s*(?:min(?:ute)?s?)\s*(?:early|before)/i;
+const checkAhead=/(?:提前|早到|提早|(?:[預预][約约]|[覆复複][診诊]|[門门][診诊]|看[診诊])(?:[時时][間间])?前)\s*(\d{1,3})\s*分[鐘钟]?(?:[到達达院]|\s)*(?:[報报]到|[登註注][記记冊册]|取[籌筹]|到場|抵達)|(?:arrive|check[ -]?in)\s*(\d{1,3})\s*(?:min(?:ute)?s?)\s*(?:early|before)/i;
 const moved=/改[為为至到期成作]|改在|延[後后遲迟至]|推[遲迟]|提前[至到]|[調调]整[至到为為]|更改[到至為为]?|moved? from|reschedul\w*(?: (?:to|for))?|moved? to|changed? to|postponed to/i;
 const spec={
  quote:['發送報價單','deadline',30,[30,60,120]],
@@ -275,7 +275,7 @@ function specialize(text,key,today){
      if(original&&(!from||from===original.time)){from=from||original.time;priorDate=original.date;original.obsolete=true}
      if(!val.time&&matches.length)continue;
    }
-   if(next&&T.cancelled.test(next.s)&&!next.d&&!roleOf(key,next.s)){note('收到取消訊息，沒有加入舊時間。');continue}
+   if(next&&T.cancelled.test(next.s)&&!next.d&&!roleOf(key,next.s)){note(/待定|另行通知|未確定|to be confirmed/i.test(next.s)?'原安排有變，時間待定。請等候確認。':'收到取消訊息，沒有加入舊時間。');continue}
    let quote=unique([current.raw,previousPart,raw]).join('\n').slice(0,450);
    const places=location||(next&&!next.d?T.locationOf(next.s):'');
    if(places&&next&&!location)quote+='\n'+next.raw;
@@ -307,7 +307,7 @@ function specialize(text,key,today){
  if(key==='clinic'){
    
    const loc=all.find(x=>x.location)?.location;
-   const advise=text.match(checkAhead),visit=all.find(x=>x.role==='visit');
+   const advise=text.split(/[。；;、\n]/).filter(x=>!/(?:不必|[無无]需|不用|毋須|不需要|取消|do not|no need|not required)/i.test(x)).join('\n').match(checkAhead),visit=all.find(x=>x.role==='visit');
    if(advise&&visit?.time&&all.filter(x=>x.role==='visit').length===1&&!all.some(x=>x.role==='check')){
      const n=Number(advise[1]||advise[2]);
      if(n>0&&n<=240){
@@ -459,11 +459,199 @@ function prioritizeRace(items,text,info,registered){
  return items.filter(a=>!hidden.has(a));
 }
 
+
+// Resolve deictic language only against a date the user supplies. A screenshot
+// can be months older than the device clock. Weeks start on Monday in this UI.
+const relativeCue=/(?:大[後后]天|[聽听]日|明[天日早晚朝]|今[天日早晚]|[後后][天日])|(?:下|本|今|這|这)(?:個|个)?(?:[週周]|星期|禮拜|礼拜)[一二三四五六日天]|(?:明年|今年)(?=\s*[\d一二三四五六七八九十]{1,2}\s*月)|\b(?:the day after tomorrow|day after tomorrow|tomorrow|today|tonight|(?:next|this) (?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))\b/gi;
+const calDay=s=>s.slice(0,4)+'年'+Number(s.slice(5,7))+'月'+Number(s.slice(8))+'日';
+function translateDay(cue,base){
+ const d=new Date(base+'T00:00:00Z');
+ if(/年$/.test(cue))return {label:(d.getUTCFullYear()+(cue[0]==='明'?1:0))+'年'};
+ let days=0,weekly=false;
+ if(/(?:[週周]|星期|[禮礼]拜)|^(?:this|next) /i.test(cue)){
+   weekly=true;
+   let n='日一二三四五六'.indexOf(cue.slice(-1).replace('天','日'));
+   if(n<0)n=['sun','mon','tue','wed','thu','fri','sat'].indexOf(cue.split(' ')[1].slice(0,3).toLowerCase());
+   days=(n+6)%7-(d.getUTCDay()+6)%7+(/^(?:下|next)/i.test(cue)?7:0)
+ }else days=/^大/.test(cue)?3:/^[後后]|day after/i.test(cue)?2:/^明|[聽听]|^tomorrow/i.test(cue)?1:0;
+ d.setUTCDate(d.getUTCDate()+days);
+ const date=d.toISOString().slice(0,10);
+ return {date,weekly,label:calDay(date)+(/[早朝]$/.test(cue)?'早上':/晚$|tonight/i.test(cue)?'晚上':'')};
+}
+function references(input,sent='',today=hkNow().slice(0,10)){
+ const base=T.valid(sent)&&sent<=today?sent:'';
+ const map=new Map();
+ const text=input.split(/\r?\n/).map(line=>{
+   if(T.command.test(T.clean(line))||T.channel.test(line.trim())||/^\s*(?:today|今天|今日)\s*$/i.test(line))return line;
+   const src=T.clean(line);
+   relativeCue.lastIndex=0;
+   if(!relativeCue.test(line))return line;
+   if(!T.clocks(src).length&&!T.dates(src).length&&!/報名|报名|提交|交件|申[請请]|截止|集合|開會|开会|會議|会议|覆診|活动|活動|演出|[約约]|取件|領取|上[課课]|售票|[開开]票|[繳缴]費|deadline|meeting|appointment|due|workshop/i.test(src))return line;
+   return line.replace(relativeCue,(word,at,s)=>{
+     const left=s.slice(0,at),right=s.slice(at+word.length);
+     if(/^之/.test(right)&&/日$/.test(word))return word;
+     if(/(?:直至?|截|到)$/.test(left)&&/^今[天日]$/.test(word)&&!/\d|[時时點点]/.test(right))return word;
+     if(/^[（(]?\s*(?:20\d\d年)?\d{1,2}月\d{1,2}[日号號]/.test(right)&&!word.endsWith('年'))return word;
+     if(/^(?:今|明|後|后)日$/.test(word)&&/(?:明|之|最|截|落|事|日|以|生|報|报)$/.test(left))return word;
+     const r=base?translateDay(word,base):{};
+     if(!map.has(word)&&map.size<16)map.set(word,{cue:word,...r});
+     if(!base)return word;
+     return r.label+(/^[a-z]/i.test(word)?' ':'')
+   })
+ }).join('\n');
+ return {text,base:map.size?base:'',matches:[...map.values()]};
+}
+
+// A time range for an application has a different purpose from a sales
+// opening or a class duration. Keep the original line for human verification.
+function closingLines(input,today){
+ let invalid=false;
+ const ranges=[];
+ const text=input.split('\n').map(line=>{
+   if(!/(?:[報报]名|申[請请]|[遞递]交|交件|提交|registration|enrol+ment|application|submission)/i.test(line))return line;
+   const s=T.normalizedInput(line);
+   if(T.command.test(s)||/開票|[發发]售|售票|開售|开售|普[通遍]票|presale|on sale|繳費|缴费|付款|改[至為为期到]|延[期至]|postpone|reschedul|延期/i.test(s))return line;
+   const ds=T.dates(s);
+   if(ds.length===1){
+     const short=s.slice(ds[0].b).match(/^\s*(?:至|到|~|-)\s*(\d{1,2})[日號号]/);
+     if(short&&/月/.test(ds[0].match)){
+       const part=short[0].match(/\d{1,2}[日號号]$/)[0],b=ds[0].b+short[0].length;
+       ds.push({...ds[0],a:b-part.length,b,match:part,day:+short[1]})
+     }
+   }
+   if(ds.length!==2)return line;
+   const [a,b]=ds,head=s.slice(0,a.a);
+   if(!/(?:[報报]名|申[請请]|交件|[遞递]交|提交)(?:[日时時期段間间為为由從从起止]|[作產产品資资料冊册]{1,5}(?:期|日期|時|时))|(?:registration|enrol+ment|application|submission)(?:s)?\s*(?:period|window|dates?|from|open|:)/i.test(head))return line;
+   const sep=s.slice(a.b,b.a);
+   if(!/^\s*(?:\([^)]{1,20}\))?\s*(?:(?:at\s*)?(?:上午|下午|中午|晚上)?\s*\d\d?(?:[:時时點点]\d{0,2}分?)?\s*(?:[ap]m)?)?\s*(?:-|~|至|到|until|to|through)\s*$/i.test(sep))return line;
+   const caution=new Set();
+   const from=T.assignDate(a,[],today,caution);
+   if(!b.year&&a.year)b.year=a.year+(a.month-b.month>6?1:0);
+   const to=T.assignDate(b,[],today,caution);
+   if(!T.valid(from)||!T.valid(to)||to<from){invalid=true;return ''}
+   const tail=s.slice(b.b),kind=/submission|[遞递]交|提交|交件/i.test(head)?'submit':/申[請请]|application/i.test(head)?'apply':'entry';
+   const title=kind==='entry'?'報名截止':kind==='apply'?'申請截止':/作品/.test(head)?'提交作品截止':'交件截止';
+   const label=title+'：'+calDay(to)+tail;
+   ranges.push({from,to,kind,source:line,title,note:[...caution].join('')});
+   return label
+ }).join('\n');
+ return {text,ranges,invalid}
+}
+function cleanRoleWarnings(arr,key){
+ if(key!=='contest')return;
+ for(const e of arr){
+   if(!['entry','submit'].includes(e.role)||arr.some(z=>z!==e&&e.role===z.role))continue;
+   if(!e.warning||!e.warning.includes('同名項目')||!arr.some(a=>a!==e&&['entry','submit'].includes(a.role)&&a.role!==e.role&&a.warning?.includes('同名項目')))continue;
+   if(!arr.some(a=>a.role==='submit'&&/交件|提交|[遞递]交/.test(a.quote)&&/延至|改至|更新|最新/.test(a.quote)))continue;
+   if(!arr.some(a=>a.role==='entry'&&/[報报]名/.test(a.quote)))continue;
+   e._distinct=true;
+ }
+ for(const a of arr)if(a._distinct){delete a._distinct;a.warning=a.warning.replace(/同名項目有多個日期或時間，請核對是否重複或改期。/g,'')}
+}
+
+
+
+// Compact event listings often use separate rows for Date, Time and Venue.
+// Restrict HHMM expansion to a named time field, never a year, a fee or a phone.
+function programmeRows(input){
+ const lines=input.split('\n'),out=[];
+ const tag=/^(?:date|日期|時間|时间|time|venue|地點|地点)\s*[:：]?\s*$/i;
+ for(let i=0;i<lines.length;i++){
+   let row=lines[i].trim();
+   if(tag.test(row)&&i+1<lines.length&&!tag.test(lines[i+1])&&!T.command.test(lines[i+1])&&lines[i+1].trim()){
+     row=row.replace(/\s*[:：]$/,'')+': '+lines[++i].trim();
+   }
+   if(/^(?:time|時間|时间)\s*[:：]/i.test(row)){
+     row=row.replace(/([:：]\s*|[-–—~至到]\s*)([01]\d|2[0-3])([0-5]\d)(?=\s*(?:[-–—~至到]|$|[ap]\.?m\.?\b))/gi,'$1$2:$3')
+        .replace(/\b(1[3-9]|2[0-3]):([0-5]\d)\s*p\.?m\.?$/i,'$1:$2');
+     const previous=out[out.length-1]||'';
+     if(/^(?:date|日期)\s*[:：]/i.test(previous)&&T.dates(T.clean(previous)).length===1&&
+        !T.clocks(T.clean(previous)).length&&!T.command.test(row)&&!T.dates(T.clean(row)).length&&
+        T.clocks(T.clean(row)).length&&/^(?:time|時間|时间)\s*[:：]\s*(?:[0-9]|上下|上午|下午|早上|晚上|中午)/i.test(row)&&
+        !/(?:至|到|~|-)\s*(?:\d{1,2}月)?\d{1,2}日/.test(previous)){
+       out[out.length-1]=previous.replace(/^(?:date|日期)\s*[:：]/i,'Date & Time:')+' '+row.replace(/^.*?[:：]\s*/,'');
+       continue
+     }
+   }
+   out.push(row)
+ }
+ for(let i=0;i<out.length-1;i++){
+    const t=out[i],d=out[i+1];
+    if(/^time\s*:\s*\d\d?:\d\d\s*(?:(?:am|pm)\b)?\s*(?:[-–—]\s*\d\d?:\d\d\s*(?:am|pm)?)?$/i.test(t)&&
+      /^date\s*:\s*\d/i.test(d)&&T.dates(T.clean(d)).length===1&&!T.clocks(T.clean(d)).length&&!T.command.test(d)){
+       out.splice(i,2,d.replace(/^date\s*:/i,'Date & Time:')+' '+t.replace(/^time\s*:\s*/i,''))
+    }
+ }
+ return out.join('\n')
+}
+const eventName=/嘉年華|嘉年华|市集|展覽|展览|攤位|講座|讲座|書展|书展|研討|研讨|分享會|分享会|活動|活动|工作坊|開放日|开放日|音樂會|音乐会|工作營|節慶|workshop|lecture|training|seminar|concert|conference|festival|class|symposium|session|webinar|gathering|exhibition/i;
+function recoverLabels(items,input){
+ const lines=input.split('\n');
+ for(const e of items){
+   if(e.role||e.kind==='deadline'||!e.quote)continue;
+   const row=e.quote.split('\n')[0];
+   if(!/^(?:date\s*(?:&|and)\s*time|日期\s*[\/及和與]\s*[時时][間间]|日期|時間|time|date)\s*[:：]/i.test(row.trim()))continue;
+   const idx=lines.findIndex(s=>T.normalizedInput(s)===T.normalizedInput(row));
+   const heading=idx>0?lines[idx-1].trim():'';
+   if(heading&&heading.length<=72&&eventName.test(heading)&&!T.dates(heading).length&&!T.command.test(heading)&&!T.confidential.test(heading)&&!/https?:|@|<|>/.test(heading)){
+     e.title=heading
+   }else if(/^[\s():;：、,至到~./-]+$/.test(e.title)||/^Date &$/i.test(e.title))e.title='活動';
+   if(idx>=0&&e.location){
+     const value=(lines.slice(idx+1,idx+4).find(s=>/^(?:地[點点]|場地|venue|location)\s*[:：]/i.test(s))||'').replace(/^.*?[:：]\s*/,'');
+     if(value&&value.length<88&&!T.confidential.test(value)&&!T.command.test(value)&&!/[<>@]|https?:/i.test(value)&&
+         T.normalizedInput(value).replace(/[()]/g,'')===T.normalizedInput(e.location).replace(/[()]/g,''))e.location=value
+   }
+ }
+}
+// For short runs of opening days, construct options but leave the choice
+// to the visitor. Do not treat an application window as daily attendance.
+function openingDays(items,input,info,warnings){
+ if(items.length!==1||items[0].role||items[0].kind==='deadline'||/截止|[報报]名|申[請请]|開票|期限|交件|提交|改[至期為为]|取消|延期|daily except|休[息館馆]|不開放/i.test(input))return;
+ const e=items[0],s=T.normalizedInput(e.quote||'');
+ const match=s.match(/(?:活動|活动|舉辦|展覽|開放)?日期\s*:\s*(20\d\d)年(\d{1,2})月(\d{1,2})日\s*(?:至|到|[-~])\s*(?:(20\d\d)年)?(?:(\d{1,2})月)?(\d{1,2})日/);
+ if(!match)return;
+ const end=(match[4]||match[1])+'-'+pad(+(match[5]||match[2]))+'-'+pad(+match[6]);
+ const days=Math.round((Date.parse(end)-Date.parse(e.date))/86400000)+1;
+ if(!e.time||!e.hasEnd){
+   const hours=input.split('\n').map(t=>T.normalizedInput(t)).filter(v=>/^(?:每日|每天)?(?:開放|开放|活動|活动)?[時时][間间]:/.test(v)&&!T.command.test(v));
+   if(hours.length===1&&T.clocks(hours[0]).length===2&&!T.dates(hours[0]).length){
+     const flags=new Set(),period=T.timing(hours[0],flags);
+     if(period.hasEnd&&!flags.size){Object.assign(e,period);if(!e.quote.includes(hours[0]))e.quote+='\n'+hours[0]}
+   }
+ }
+ if(!T.valid(end)||days<2||days>10||!e.hasEnd||!e.time||e.minutes<=0||e.minutes>=1440||
+   !/嘉年[華华]|市集|展[覽览]|書展|书展|開放日|开放日|每天|每日|每[天日][開开]放|festival|exhibition/i.test(input)){
+   e.optional=true;e.warning=(e.warning||'')+'活動跨日，這裡只列首日，請查閱各日安排。';return
+ }
+ const map=Array.from({length:days},(_,i)=>new Date(Date.parse(e.date)+i*86400000).toISOString().slice(0,10));
+ const known=s.match(/\((?:星期|週|周)([一二三四五六日天、,及和]+)\)/);
+ const seq=map.map(x=>'日一二三四五六'[new Date(x+'T00:00:00Z').getUTCDay()]).join('');
+ if(known&&known[1].replace(/[、,及和]/g,'').replace(/天/g,'日')!==seq){
+   e.optional=true;e.warning=(e.warning||'')+'日期與星期未能逐一配對，請確認活動日期。';return
+ }
+ const note='活動橫跨 '+days+' 天。請核對每日開放時間，只勾選會到場的日期。';
+ info.push(note);
+ items.splice(0,1,...map.map(date=>({...e,date,role:'openDay',optional:true,reason:'按公告的日期範圍與開放時段列出，日期由你選擇。'})))
+}
+
+
 function build(input,opts={}){
  input=restoreCalendarLines(String(input||'').slice(0,24000).replace(/([\u3400-\u9fff])[ \t]*\.[ \t]*(?=[\u3400-\u9fff])/g,'$1。'));
  const now=opts.now||hkNow(),today=opts.today||now.slice(0,10);
+ const ref=references(input,opts.sent,today);
+ const inputSource=ref.base?input.split('\n'):[];
+ if(ref.matches.length&&!ref.base)return {
+   key:category(cleanText(input)),events:[],completed:[],info:[],plan:null,missing:'',ranges:[],
+   warnings:['相對日期須核對原訊息發送日。請補上完整日期。'],
+   reference:{base:'',matches:ref.matches},stepsFor:()=>[]
+ };
+ // Narrow line wraps can separate a change verb from its new date.
+ // Join only a dangling verb and the date/time at the very next line.
+ const linked=ref.text.replace(/((?:改[為为至到]|延[至到]|[遷迁]至|(?:rescheduled|moved|extended)\s+(?:to|for)))[ \t:：]*\r?\n[ \t]*(?=(?:(?:20\d{2}[年./-])?\d{1,2}[\-月./:：]\d{1,2}|(?:上午|下午|晚上|中午)?\d{1,2}[時时點点]|[0-3]?\d +(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)))/gi,'$1 ');
+ const split=closingLines(programmeRows(linked),today);
+ input=split.text;
  const poster=posterPlan(input,today);
- if(poster)return poster;
+ if(poster)return {...poster,reference:{base:ref.base,matches:ref.matches},ranges:split.ranges};
  let key=category(cleanText(input));
  const changes=Flow.changes(input,key);
  const text=cleanText(changes.input),facts=Flow.read(input);
@@ -474,6 +662,7 @@ function build(input,opts={}){
  const original=Core.extract(temporalText,{today});
  const info=[],warnings=[];
  const use=['client','tickets','flight','clinic','bill','friends'].includes(key);
+ if(split.invalid)warnings.push('辦理時段的開始或結束日期有誤，已略過該行，請核對。');
  const special=use?specialize(text,key,today):{events:[],warnings:[],info:[]};
  const blocked=T.cancelled.test(text)||T.relative.test(text)&&!T.dates(text).length;
  let candidates=special.events;
@@ -482,7 +671,7 @@ function build(input,opts={}){
    warnings.push(...original.warnings.filter(w=>!candidates.some(a=>a.warning?.includes(w))));
  }
  if(key==='family')for(const e of candidates){
-   if(e.role==='trip'&&/集合/.test(e.quote)&&/^(?:活動提醒|活動|集合時間|家[長长]通告|學校通告|学校通告)$/.test(e.title))e.title='活動集合'
+   if(e.role==='trip'&&/集合/.test(e.quote)&&/^(?:原[為为定訂]|改[至為为]|原日期|活動提醒|活動|集合時間|家[長长]通告|學校通告|学校通告)$/.test(e.title))e.title='活動集合'
  }
  if(key==='contest'){
    for(const x of candidates){
@@ -492,17 +681,43 @@ function build(input,opts={}){
    }
  }
  candidates=Flow.refine(facts,key,candidates);
+ cleanRoleWarnings(candidates,key);
+ for(const item of candidates){
+   if(!item.role&&(!key||key==='contest')&&
+      (/^申[請请](?:限期|截止|到期)$/.test(item.title)||item.kind==='deadline'&&/(?:申[請请](?:限期|截止|到期)|application deadline)/i.test(item.quote))){
+     item.role='apply';item.kind='deadline';item.title='申請截止';
+   }
+   const span=split.ranges.find(w=>w.to===item.date&&item.kind==='deadline'&&
+     (item.role===w.kind||item.title===w.title||item.quote?.includes(w.title)));
+   if(span){
+     item.title=span.title;item.role=span.kind;item.quote=span.source;item.warning=(item.warning||'')+span.note;
+     item.reason='通知列出辦理時段，取結束日作限期。';
+   }
+ }
+ recoverLabels(candidates,input);
+ openingDays(candidates,input,info,warnings);
  if(key==='contest')candidates=prioritizeRace(candidates,text,info,facts.completed.has('entry'));
  if(key==='family')candidates=candidates.filter(a=>!(/^(?:[發发]出日期|通知日期|通告日期|印[發发]日期|[發发]文日期|issued on)\s*[:：]/i.test(a.quote)&&!a.role&&!a.time));
  if(key==='bill'&&issue.test(text)&&!candidates.length)warnings.push('未找到明確的繳費限期。請核對帳單，發單日不能當作到期日。');
  info.push(...special.info);warnings.push(...special.warnings);
  if(zone.test(text))warnings.push('通知可能使用其他時區。請先把時間換算為香港時間，再在「編輯日程」核對。');
  if(input.length>24000||input.split('\n').some(t=>t.length>1500))warnings.push('通知較長，請分段輸入並核對有否遺漏。');
+ if(/待定|另行通知|未確定|to be confirmed/i.test(text)&&!/取消|cancel/i.test(text)&&!candidates.length){
+    for(let i=warnings.length-1;i>=0;--i)if(/取消訊息|取消通知|待定|另行通知|未確定/.test(warnings[i]))warnings.splice(i,1);
+    warnings.push('時間待定，請等候確認，暫不設定提醒。')
+ }
  if(T.relative.test(text)&&!warnings.some(m=>m.includes('相對日期')))warnings.push('通知有相對日期，請按原發送日核對。');
  let events=[];
  for(const c of candidates){
    if(!T.valid(c.date))continue;
    const a={...c,role:c.role||'',notes:'',warning:c.warning||'',location:c.location||''};
+   if(ref.base&&a.quote){
+     for(const match of ref.matches){
+       if(!a.quote.includes(match.label))continue;
+       const line=inputSource.find(t=>t.includes(match.cue));
+       if(line&&line.length<=240&&inputSource.filter(t=>t.includes(match.cue)).length===1){a.originalEvidence=line;break}
+     }
+   }
    const rule=spec[a.role];
    if(!a.hasEnd && a.kind==='deadline')a.minutes=1;
    if(!a.hasEnd && ['sale','presale'].includes(a.role))a.minutes=10;
@@ -510,15 +725,22 @@ function build(input,opts={}){
    a.alarm=a.time?(rule?.[2]??(a.kind==='deadline'?1440:30)):null;
    a.options=rule?.[3]||[15,30,60];
    const past=a.date<today||(a.date===today&&a.time&&a.date+'T'+a.time<now);
-   if(!past&&a.time&&a.alarm&&a.kind==='deadline'){
+   if(!past&&a.time&&a.alarm){
      const left=(Date.parse(a.date+'T'+a.time+':00Z')-Date.parse(now.slice(0,16)+':00Z'))/60000;
-     if(left<a.alarm)a.alarm=[720,180,60,30,15,5,0].find(n=>n<=left)??0;
+     if(left<a.alarm){
+       a.alarm=[720,180,60,30,15,10,5,0].find(n=>n<=left)??0;
+       if(!a.options.includes(a.alarm))a.options=[a.alarm,...a.options];
+       a.reason=(a.reason||'')+'預設提醒時間已過，已按剩餘時間調整。'
+     }
    }
    if(past&&!a.warning.includes('日期已過'))a.warning+='時間已過，請核對日期。';
    a.selected=!past&&!a.slotGroup&&!a.optional&&!/時間格式不明|找到多個時間|同名項目/.test(a.warning);
    if(key==='tickets'&&['presale','show'].includes(a.role))a.selected=false;
    if(key==='friends'&&a.role==='meal'&&candidates.length>1)a.selected=false;
-   if(zone.test(text)&&key==='flight')a.selected=false;
+   if(zone.test(text)&&(key==='flight'||zone.test(a.quote)||!events.length&&candidates.length===1||!candidates.some(k=>zone.test(k.quote)))){
+     a.selected=false;if(!/時區|先換算/.test(a.warning))a.warning+='通知涉及其他時區，先核對香港時間，再決定是否加入。'
+   }
+   if(/星期不符|日期不符/.test(a.warning))a.selected=false;
    const duplicate=events.find(x=>x.date===a.date&&x.time===a.time&&x.title===a.title);
    if(duplicate){if(!duplicate.location)duplicate.location=a.location;continue}
    if(events.length>=24){warnings.push('只列出首 24 個項目，請分段輸入。');break}
@@ -528,7 +750,7 @@ function build(input,opts={}){
  events=state.events;
  info.push(...state.info);
  for(const a of events){
-   if(!a.slotGroup&&events.some(b=>b!==a&&a.title===b.title)&&!a.warning.includes('同名')){a.warning+='同名項目有不同日期或時間，請查證是否改期。';a.selected=false}
+   if(a.role!=='openDay'&&!a.slotGroup&&events.some(b=>b!==a&&a.title===b.title)&&!a.warning.includes('同名')){a.warning+='同名項目有不同日期或時間，請查證是否改期。';a.selected=false}
  }
  if(key==='tickets'&&!events.some(a=>a.role==='sale'))info.push('未找到公開發售時間。請確認優先訂票資格或另行填寫。');
  if(key==='flight'&&zone.test(text))info.push('遇到其他時區，暫不勾選航班。請確認後自行選取。');
@@ -547,6 +769,7 @@ function build(input,opts={}){
  const plan=suggest(events,facts.main,today);
  syncEarly(events,plan,now);
  return {key,events,info:unique(info),warnings:unique(warnings),plan,
+   reference:{base:ref.base,matches:ref.matches},ranges:split.ranges,
    completed:state.completed,missing:state.missing,stepsFor:event=>Flow.stepsFor(event,facts,today)}
 }
 function byPriority(x,y){
@@ -563,7 +786,7 @@ function exportRows(events,privateVisit=false){
  return events.filter(a=>a.selected&&!a.completed&&!a.parent?.completed).map(a=>privateVisit&&['check','visit'].includes(a.role)?
    {...a,title:a.role==='check'?'私人安排 · 報到':'私人預約',location:'',notes:''}:a)
 }
-const api=Object.freeze({build,alarmAt,suggest,hkNow,exportRows,byPriority,syncEarly});
+const api=Object.freeze({build,references,alarmAt,suggest,hkNow,exportRows,byPriority,syncEarly});
 root.Agenda=api;
 if(typeof module==='object')module.exports=api;
 
